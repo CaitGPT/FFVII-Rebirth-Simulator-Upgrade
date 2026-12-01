@@ -45,6 +45,24 @@ local function find(path)
     local object = safe(StaticFindObject, path)
     return valid(object) and object or nil
 end
+-- Kept objects (crash-220). An object kept past one call is kept by its path and found again on each use, never as the
+-- wrapper: UE4SS's IsValid reads the object first, so a kept wrapper whose object the game has freed (the panel, once a
+-- level change has taken it off the screen and a garbage collection has run) crashes the game, and pcall can't catch
+-- it. StaticFindObject finds only objects that still exist. Where the path doesn't lead back to the object (checked
+-- when it is kept), the wrapper is kept as in 1.0.0.
+local function keep(object)
+    local name = safe(function() return object:GetFullName() end)
+    local path = type(name) == "string" and name:match("^%S+ (/.+)$") or nil
+    local back = path and safe(StaticFindObject, path)
+    local here = safe(function() return object:GetAddress() end)
+    if here and valid(back) and safe(function() return back:GetAddress() end) == here then return { path = path } end
+    return { object = object }
+end
+local function kept(ref)
+    if not ref then return nil end
+    if ref.path then return find(ref.path) end
+    return valid(ref.object) and ref.object or nil
+end
 local function sprite(name) return find(SPRITES .. name .. "." .. name) end
 
 local function new_name(self, prefix)
@@ -243,9 +261,20 @@ end
 -- Is the panel on screen now?
 function M.shown() return ui ~= nil and not ui.hidden end
 
+-- The panel's widget, found again (keep/kept); nil, and the panel forgotten, once it is gone. Its parts (the texts,
+-- images and slots in ui) belong to it, so they are touched only in a call that has just found it.
+local function current()
+    if not ui then return nil end
+    local widget = kept(ui.ref)
+    if not widget then ui = nil; return nil end
+    ui.widget = widget
+    return widget
+end
+
 function M.show(view, settings, world_object)
-    -- A level change takes the panel off the screen without destroying it: make it again.
-    if not (ui and valid(ui.widget) and safe(function() return ui.widget:IsInViewport() end) == true) then
+    -- A level change takes the panel off the screen (and the next garbage collection frees it): make it again.
+    local widget = current()
+    if not (widget and safe(function() return widget:IsInViewport() end) == true) then
         local made, problem = create(settings, world_object)
         if not made then
             if M.last_error ~= problem then print("[SimOverhaulMeters] overlay: " .. tostring(problem) .. "\n") end
@@ -253,7 +282,8 @@ function M.show(view, settings, world_object)
             return false
         end
         ui = made
-        print("[SimOverhaulMeters] overlay created\n")
+        ui.ref = keep(ui.widget)
+        print("[SimOverhaulMeters] overlay created, kept by " .. (ui.ref.path and "path" or "wrapper") .. "\n")
     end
     if ui.hidden then
         ui.widget:SetVisibility(VISIBLE)
@@ -264,8 +294,10 @@ function M.show(view, settings, world_object)
 end
 
 function M.hide()
-    if ui and not ui.hidden and valid(ui.widget) then
-        ui.widget:SetVisibility(COLLAPSED)
+    if not (ui and not ui.hidden) then return end
+    local widget = current()
+    if widget then
+        widget:SetVisibility(COLLAPSED)
         ui.hidden = true
     end
 end

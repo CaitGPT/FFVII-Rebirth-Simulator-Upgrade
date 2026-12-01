@@ -29,8 +29,13 @@ local function valid(object)
     return object ~= nil and safe(function() return object:IsValid() end) == true
 end
 
+local game = require("equipment.game")
+
+-- Kept objects (crash-220): the game's guide texts and our copies are kept as refs (game.keep) and found again on each
+-- call (game.kept), never as wrappers. Giving up a fight builds the simulator's menu again, and UE4SS's IsValid on a
+-- kept wrapper whose object was freed reads the freed memory, which pcall can't catch. Slots are read afresh.
 local menu_path = nil -- the menu widget the copies belong to
-local spots = {}      -- per SPOTS entry: { source, copy, slot, text, x, y, shown }
+local spots = {}      -- per SPOTS entry: { source = ref, copy = ref, text, x, y, shown }
 local made = 0        -- copies made this session, for unique names
 local retry_at = 0    -- when a menu without its guide texts (not built yet) is looked at again
 
@@ -68,13 +73,21 @@ local function make_copy(source, spot)
         slot:SetAutoSize(true)
     end)
     if not ok then return nil, "copy not placed" end
-    return { copy = copy, slot = slot, source_slot = source_slot }
+    return copy
+end
+
+-- A slot, read now from its widget (never kept).
+local function slot_of(widget)
+    local slot = widget and safe(function() return widget.Slot end)
+    return valid(slot) and slot or nil
 end
 
 -- Left of the game's own entry, on its line.
-local function place(entry, source)
+local function place(entry, source, copy)
+    local source_slot, slot = slot_of(source), slot_of(copy)
+    if not (source_slot and slot) then return end
     local at = safe(function()
-        local position = entry.source_slot:GetPosition()
+        local position = source_slot:GetPosition()
         local width = 0
         if source:GetText():ToString() ~= "" then width = source:GetDesiredSize().X end
         return { position.X - (width > 0 and width + GAP or 0), position.Y }
@@ -82,19 +95,21 @@ local function place(entry, source)
     if at == nil then return end
     local x, y = at[1], at[2]
     if entry.x ~= x or entry.y ~= y then
-        safe(function() entry.slot:SetPosition({ X = x, Y = y }) end)
+        safe(function() slot:SetPosition({ X = x, Y = y }) end)
         entry.x, entry.y = x, y
     end
 end
 
 local function hide_all()
     for _, entry in pairs(spots) do
-        if entry.shown and valid(entry.copy) then safe(function() entry.copy:SetVisibility(COLLAPSED) end) end
+        local copy = entry.shown and game.kept(entry.copy)
+        if copy then safe(function() copy:SetVisibility(COLLAPSED) end) end
         entry.shown = false
     end
 end
 
--- want: whether the entry should be on screen now; menu: the simulator's menu widget; text: the entry's text.
+-- want: whether the entry should be on screen now; menu: the simulator's menu widget, just found; text: the entry's
+-- text.
 function M.update(want, menu, text)
     if not want or not valid(menu) then
         hide_all()
@@ -103,14 +118,14 @@ function M.update(want, menu, text)
     local base = path_of(menu)
     if not base then return false, "menu path unreadable" end
     for _, entry in pairs(spots) do
-        if not valid(entry.source) then menu_path = nil end -- a guide text was rebuilt: look again
+        if not game.kept(entry.source) then menu_path = nil end -- a guide text was rebuilt: look again
     end
     if base ~= menu_path then
         if os.clock() < retry_at then return true end
         hide_all()
         spots = {}
         menu_path = base
-        for i, source in pairs(find_sources(base)) do spots[i] = { source = source } end
+        for i, source in pairs(find_sources(base)) do spots[i] = { source = game.keep(source) } end
         if next(spots) == nil then
             menu_path, retry_at = nil, os.clock() + 3
             return false, "no guide text in the menu"
@@ -119,24 +134,26 @@ function M.update(want, menu, text)
     local problem = nil
     for i, spot in ipairs(SPOTS) do
         local entry = spots[i]
-        if entry and valid(entry.source) then
-            if not (valid(entry.copy) and valid(entry.slot)) then
-                local made_entry, why = make_copy(entry.source, spot)
-                if made_entry then
-                    entry.copy, entry.slot, entry.source_slot = made_entry.copy, made_entry.slot, made_entry.source_slot
+        local source = entry and game.kept(entry.source)
+        if source then
+            local copy = game.kept(entry.copy)
+            if not (copy and slot_of(copy)) then
+                local made_copy, why = make_copy(source, spot)
+                if made_copy then
+                    copy, entry.copy = made_copy, game.keep(made_copy)
                     entry.text, entry.x, entry.y, entry.shown = nil, nil, nil, false
                 else
-                    problem = why
+                    copy, problem = nil, why
                 end
             end
-            if valid(entry.copy) then
+            if copy then
                 if entry.text ~= text then
-                    safe(function() entry.copy:SetText(text) end)
+                    safe(function() copy:SetText(text) end)
                     entry.text = text
                 end
-                place(entry, entry.source)
+                place(entry, source, copy)
                 if not entry.shown then
-                    safe(function() entry.copy:SetVisibility(SHOWN) end)
+                    safe(function() copy:SetVisibility(SHOWN) end)
                     entry.shown = true
                 end
             end

@@ -82,6 +82,8 @@ end)
 -- The stage picker: the game's own choice window, listing what the selected course can use.
 local picker = nil -- { window, course, options }
 local last_title = nil
+local menu_name = nil -- the course list's menu, by name, as its hooks last saw it (the key reads its title)
+local menu_state = stages.new_menu_state() -- the key works on the course list only (stages.key_allowed)
 
 local function offer(title)
     if picker or not title then return end
@@ -118,17 +120,28 @@ local function hook_menu(event, callback)
     if not ok then log("menu hook unavailable: " .. event .. " (" .. tostring(err) .. ")") end
 end
 
+-- The course list is shown (again after a fight or a give-up).
+hook_menu("OnCourseMenuSetupItem", function(context)
+    stages.menu_event(menu_state, "list")
+    menu_name = game.menu_name(context) or menu_name
+end)
 -- A course is selected: remember its title and, with picker = select, offer its stages.
 hook_menu("OnCourseMenuPressedItem", function(context)
+    stages.menu_event(menu_state, "list")
+    menu_name = game.menu_name(context) or menu_name
     last_title = game.course_title(context)
     if read_settings().picker == "select" then offer(last_title) end
 end)
--- The highlight moved: keep the title for the key.
+-- The highlight moved. The title read here is the row the cursor left; the key reads the menu again when pressed.
 hook_menu("OnCourseMenuSelectedIndexChanged", function(context)
+    stages.menu_event(menu_state, "list")
+    menu_name = game.menu_name(context) or menu_name
     last_title = game.course_title(context)
 end)
--- The course is confirmed: apply the remembered choice.
+-- The course is confirmed: apply the remembered choice. From here until the course list shows again, the key offers
+-- nothing.
 hook_menu("OnYesButtonPressed", function(context)
+    stages.menu_event(menu_state, "confirmed")
     local settings = read_settings()
     local title = game.course_title(context) or last_title
     if title and not picker then session.course_selected(title, settings) end
@@ -136,7 +149,7 @@ hook_menu("OnYesButtonPressed", function(context)
     if not stage then log("course\tvanilla\t" .. tostring(why)) end
 end)
 
--- The picker on a key, for the highlighted course.
+-- The picker on a key, for the highlighted course, on the course list only.
 local key_pressed = false
 pcall(RegisterKeyBind, Key[PICKER_KEY], function() key_pressed = true end)
 
@@ -197,7 +210,16 @@ LoopAsync(TICK_MS, function()
                 if eval then run_eval() end
                 if key_pressed then
                     key_pressed = false
-                    if read_settings().picker ~= "off" then offer(last_title) end
+                    -- The game is asked about a fight only once the menu's events allow the key: at boot and on the
+                    -- title screen the battle functions crash (see game.in_battle).
+                    local settings = read_settings()
+                    local allowed, why = stages.key_allowed(menu_state, nil, settings)
+                    if allowed then
+                        allowed, why = stages.key_allowed(menu_state, { in_battle = game.in_battle() }, settings)
+                    end
+                    local title = allowed and game.shown_course_title(menu_name)
+                    if allowed and not title then allowed, why = false, "the highlighted course was not read" end
+                    if allowed then offer(title) elseif why ~= "picker off" then log("key\tno picker: " .. why) end
                 end
                 poll_picker()
                 session.tick(os.time())

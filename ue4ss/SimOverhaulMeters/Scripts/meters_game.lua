@@ -47,8 +47,15 @@ function M.gameplay_pawn()
     local statics = cdo(STATICS)
     if valid(viewport) and statics then pawn = safe(function() return statics:GetPlayerPawn(viewport, 0) end) end
     if not valid(pawn) then
-        if not valid(controller) then controller = safe(FindFirstOf, "EndPlayerControllerBP_C") end
-        pawn = valid(controller) and safe(function() return controller.Pawn end) or nil
+        -- The controller is kept by its path and found again, never as the wrapper (crash-220: IsValid on a kept wrapper
+        -- whose object was freed reads freed memory, and pcall can't catch it). The engine never goes.
+        local c = controller and safe(StaticFindObject, controller)
+        if not valid(c) then
+            c = safe(FindFirstOf, "EndPlayerControllerBP_C")
+            local name = valid(c) and safe(function() return c:GetFullName() end)
+            controller = type(name) == "string" and name:match("^%S+ (/.+)$") or nil
+        end
+        pawn = valid(c) and safe(function() return c.Pawn end) or nil
     end
     if not valid(pawn) then return nil end
     local class = safe(function() return pawn:GetClass():GetFName():ToString() end) or ""

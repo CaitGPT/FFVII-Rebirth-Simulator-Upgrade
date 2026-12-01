@@ -42,11 +42,20 @@ MAIN_TEMPLATE = """-- Simulator Upgrade: Chadley's combat simulator, upgraded. B
 -- listed below; each part is its own module, started in turn, so one failing leaves the others running.
 -- Source and docs: the Simulator Upgrade repository.
 
--- Register this mod's game-thread callback while mods load: a first ExecuteInGameThread during play can crash. Its
--- first run, on the game thread, tells the native pump (SimulatorUpgradeNative) which thread that is.
-pcall(ExecuteInGameThread, function()
+-- No game-thread call until the game is up: under Proton one queued while mods start stops the game (2026-11-27).
+-- game_thread_gate.lua makes this mod's first ExecuteInGameThread on the game thread when the game first possesses a
+-- pawn. That first run also tells the native pump (SimulatorUpgradeNative) which thread is the game thread.
+local function bind_pump()
     if type(SimOverhaulGamePumpBind) == "function" then pcall(SimOverhaulGamePumpBind) end
-end)
+end
+local gate_ok, game_thread = pcall(require, "game_thread_gate")
+if gate_ok then
+    game_thread.start(function(line) print("[SimulatorUpgrade] " .. line .. "\\n") end, bind_pump)
+else
+    print(string.format("[SimulatorUpgrade] game_thread_gate failed to load, registering at once: %s\\n", tostring(game_thread)))
+    game_thread = nil
+    pcall(ExecuteInGameThread, bind_pump)
+end
 
 local MOD_DIR = package.path:match("([^;]*[\\\\/]SimulatorUpgrade[\\\\/])[Ss]cripts[\\\\/]%?%.lua")
 if not MOD_DIR then
@@ -63,7 +72,7 @@ local PARTS = __PARTS__
 local tick_ok, tick = pcall(require, "overhaul_tick")
 if tick_ok then
     local function tick_log(line) print("[SimulatorUpgrade] tick\\t" .. line .. "\\n") end
-    tick.install(_G, tick_log)
+    tick.install(_G, tick_log, game_thread)
     local dev_file = io.open(MOD_DIR .. "dev.txt", "r")
     if dev_file then dev_file:close() end
     tick.start_reports(MOD_DIR, dev_file ~= nil, tick_log)
@@ -167,6 +176,11 @@ def main():
     shutil.copyfile(tick_src, scripts_out / "overhaul_tick.lua")
     manifest.append({"file": "SimulatorUpgrade/Scripts/overhaul_tick.lua", "part": "integrate",
                      "sha256": sha(scripts_out / "overhaul_tick.lua")})
+    # No game-thread call until the game is up (game_thread_gate.lua). A part's own copy (Stages ships one) is the
+    # same file; the integrated one wins.
+    shutil.copyfile(ROOT / "tools" / "integrate" / "game_thread_gate.lua", scripts_out / "game_thread_gate.lua")
+    manifest.append({"file": "SimulatorUpgrade/Scripts/game_thread_gate.lua", "part": "integrate",
+                     "sha256": sha(scripts_out / "game_thread_gate.lua")})
 
     parts_lua = "{" + ", ".join(f'"{p}"' for p in included) + "}"
     main_lua = MAIN_TEMPLATE.replace("__VERSION__", args.version).replace("__PARTS__", parts_lua)

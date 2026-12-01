@@ -44,18 +44,40 @@ end
 -- the hooks run before the game fills the text, and transient widgets can't
 -- be found again by path.
 local PASSES = 8 -- about 1.6 s at the default tick
-local pending = {menu = nil, passes = 0}
+local pending = {ref = nil, passes = 0}
 
--- Called from the simulator menu's hooks with the menu.
+-- Kept objects (crash-220). The menu is kept by its path and found again on each pass, never as the wrapper: giving up
+-- a course tears the simulator's widgets down, and UE4SS's IsValid on a kept wrapper whose object was freed reads the
+-- freed memory, which pcall can't catch. StaticFindObject finds only objects that still exist. Where the path doesn't
+-- lead back to the menu (checked when it is kept), the wrapper is kept as in 1.0.0.
+local function keep(object)
+    local name = safe(function() return object:GetFullName() end)
+    local path = type(name) == "string" and name:match("^%S+ (/.+)$") or nil
+    local back = path and safe(StaticFindObject, path)
+    local here = safe(function() return object:GetAddress() end)
+    if here and valid(back) and safe(function() return back:GetAddress() end) == here then return { path = path } end
+    return { object = object }
+end
+local function kept(ref)
+    if not ref then return nil end
+    if ref.path then
+        local object = safe(StaticFindObject, ref.path)
+        return valid(object) and object or nil
+    end
+    return valid(ref.object) and ref.object or nil
+end
+M.keep, M.kept = keep, kept
+
+-- Called from the simulator menu's hooks with the menu (alive: the hook's own context).
 function M.remember(menu)
-    if valid(menu) then pending.menu = menu end
+    if valid(menu) then pending.ref = keep(menu) end
     pending.passes = PASSES
 end
 
 -- Called when a battle starts or ends: the menu's text is not ours to touch while the game is tearing its widgets
 -- down, and nothing of ours is visible then anyway.
 function M.stop()
-    pending.menu, pending.passes = nil, 0
+    pending.ref, pending.passes = nil, 0
 end
 
 local function replace(block)
@@ -104,13 +126,13 @@ end
 function M.apply()
     since_scan = since_scan + 1
     if pending.passes <= 0 then return end
-    local menu = pending.menu
+    local menu = kept(pending.ref)
     -- Only work while the menu that asked for it is still alive. Giving up a course tears the simulator's widgets
     -- down and builds them again, and scanning every text block through that window read freed memory: the game hung
     -- once and crashed once on 1.005 (2026-11-13, EXCEPTION_ACCESS_VIOLATION reading -1 from SetText). pcall cannot
     -- catch that, because the fault is inside the engine rather than a Lua error.
-    if not valid(menu) then
-        pending.menu, pending.passes = nil, 0
+    if not menu then
+        pending.ref, pending.passes = nil, 0
         return
     end
     pending.passes = pending.passes - 1
@@ -123,7 +145,7 @@ function M.apply()
         replaced = replaced + scan()
     end
     if replaced > 0 then M.trace("text_apply", "replaced " .. replaced) end
-    if pending.passes == 0 then pending.menu = nil end
+    if pending.passes == 0 then pending.ref = nil end
 end
 
 return M

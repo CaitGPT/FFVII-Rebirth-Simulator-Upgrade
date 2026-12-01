@@ -76,12 +76,12 @@ function M.pause(on)
     return safe(function() s:SetGamePaused(leader, on); return true end) == true
 end
 
-local controller_cache
+-- Looked up afresh each time, never kept: a kept wrapper whose object the game has freed crashes UE4SS's IsValid, which
+-- reads the object first (crash-220).
 function M.controller()
-    if M.valid(controller_cache) then return controller_cache end
     local s, leader = cdo(STATICS), M.leader()
-    controller_cache = s and leader and safe(function() return s:GetPlayerController(leader, 0) end) or nil
-    return controller_cache
+    local c = s and leader and safe(function() return s:GetPlayerController(leader, 0) end) or nil
+    return M.valid(c) and c or nil
 end
 
 local fkeys = {}
@@ -122,17 +122,41 @@ end
 
 -- The window -------------------------------------------------------------------------------------------------------
 
+-- Kept objects (crash-220). The caller keeps the window it was given from one tick to the next; here it is found again
+-- by its path before anything reads it, so a window the game has closed and freed is "closed", never read. UE4SS's
+-- IsValid reads the object first, so IsValid on a kept wrapper whose object was freed crashes the game, and pcall can't
+-- catch it. StaticFindObject finds only objects that still exist. Where the path doesn't lead back to the window
+-- (checked when it is shown), it is checked as in 1.0.0.
+local window_paths = setmetatable({}, { __mode = "k" })
+local function path_of(o)
+    local name = safe(function() return o:GetFullName() end)
+    return type(name) == "string" and name:match("^%S+ (/.+)$") or nil
+end
+local function live(w)
+    if w == nil then return nil end
+    local path = window_paths[w]
+    if path == nil then return M.valid(w) and w or nil end
+    local o = safe(StaticFindObject, path)
+    return M.valid(o) and o or nil
+end
+M.live = live
+
 function M.show(body, options, flags)
     local menu, leader = cdo(MENU_API), M.leader()
     if not (menu and leader) then return nil, "no menu API or party leader" end
     local w = safe(function() return menu:ShowMessageWindow(leader, body, options, flags or M.FLAGS.pause_menu) end)
     if not M.valid(w) then return nil, "ShowMessageWindow returned nothing" end
+    local path = path_of(w)
+    local back = path and safe(StaticFindObject, path)
+    local here = safe(function() return w:GetAddress() end)
+    if here and M.valid(back) and safe(function() return back:GetAddress() end) == here then window_paths[w] = path end
     return w
 end
 
 -- true when closed (or gone), false while open.
 function M.closed(w)
-    if not M.valid(w) then return true end
+    w = live(w)
+    if not w then return true end
     local menu = cdo(MENU_API)
     local c = menu and safe(function() return menu:IsMessageWindowClosed(w) end)
     return c ~= false
@@ -140,7 +164,8 @@ end
 
 function M.selected(w)
     local menu = cdo(MENU_API)
-    local i = menu and M.valid(w) and safe(function() return menu:GetMessageWindowSelectedIndex(w) end)
+    w = live(w)
+    local i = menu and w and safe(function() return menu:GetMessageWindowSelectedIndex(w) end)
     return type(i) == "number" and i or nil
 end
 
@@ -157,7 +182,8 @@ end
 
 function M.hide(w)
     local menu = cdo(MENU_API)
-    if menu and M.valid(w) then safe(function() menu:HideMessageWindow(w) end) end
+    w = live(w)
+    if menu and w then safe(function() menu:HideMessageWindow(w) end) end
 end
 
 local PANEL = "/Script/UMG.PanelWidget"
@@ -201,6 +227,8 @@ end
 -- (the text block that shows body), and the list box holding the rows, if any.
 function M.rows(w, body)
     local rows, found = {}, { body = nil, list = nil }
+    w = live(w)
+    if not w then return rows, nil, nil end
     M.walk(w, function(o, depth)
         local cls = M.class_name(o)
         if depth > 0 and BUTTON_CLASSES[cls] then

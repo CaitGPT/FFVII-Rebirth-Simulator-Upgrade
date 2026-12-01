@@ -239,6 +239,28 @@ function M.selected_index(options, course, choices)
     return 1
 end
 
+-- The stage key offers stages only on the simulator's course list, never from within a course (owner, 2026-11-29: in
+-- Simulator Upgrade the key is also Custom Training's settings key, F7, and it offered a stage over the fight). The
+-- simulator menu's own events say where it is: the course list shown, moved or picked from ("list"), and "Begin
+-- challenge?" Yes ("confirmed"). A fight counts as a course too. No game object is kept for this (crash-220).
+function M.new_menu_state() return { on_list = false, in_course = false } end
+
+function M.menu_event(state, kind)
+    if kind == "list" then
+        state.on_list, state.in_course = true, false
+    elseif kind == "confirmed" then
+        state.on_list, state.in_course = false, true
+    end
+end
+
+-- view = { in_battle = bool|nil }. Returns true, or false and the reason.
+function M.key_allowed(state, view, settings)
+    if settings.picker == "off" then return false, "picker off" end
+    if state.in_course or (view and view.in_battle) then return false, "a course is running" end
+    if not state.on_list then return false, "not on the course list" end
+    return true
+end
+
 function M.floor_z(stage) return stage.actor_z + stage.ground_offset_z end
 
 -- Where the simulator's stage level goes so that its centre (the level's origin, floor at z = 0) sits on a world

@@ -59,7 +59,17 @@ end
 local settings = read_settings()
 
 local course = course_module.new()
-local menu_widget = nil   -- the simulator's menu (UEndColosseumMenu), from a hook's context
+-- The simulator's menu (UEndColosseumMenu), from a hook's context: kept as a ref and found again each time
+-- (game.keep/kept, crash-220), never as the wrapper: giving up a fight tears the menu down.
+local menu_ref = nil
+local function menu_widget() return game.kept(menu_ref) end
+-- false once the menu that was seen has gone (as a freed wrapper's IsValid said), nil before any was seen.
+local function menu_visible()
+    if not menu_ref then return nil end
+    local widget = menu_widget()
+    if not widget then return false end
+    return game.menu_on_screen(widget)
+end
 local key_pressed = false
 api.set_guard(function()
     if course.started then return "course started" end
@@ -70,7 +80,7 @@ end)
 local function hook_menu(event, kind)
     local ok, err = pcall(RegisterHook, "/Script/EndGame.EndColosseumMenu:" .. event, function(context)
         local widget = game.safe(function() return context:get() end)
-        if widget ~= nil then menu_widget = widget end
+        if widget ~= nil then menu_ref = game.keep(widget) or menu_ref end
         course:event(kind, os.clock())
     end)
     if not ok then log("menu hook unavailable: " .. event .. " (" .. tostring(err) .. ")") end
@@ -111,7 +121,7 @@ end
 -- What the key and the hint look at. Game thread.
 local function view()
     return {
-        menu_visible = game.menu_on_screen(menu_widget),
+        menu_visible = menu_visible(),
         pause_closed = game.pause_menu_closed(),
         in_battle = game.in_battle(),
         busy = api.is_open(),
@@ -121,7 +131,7 @@ end
 local hint_problem = nil
 local function show_hint(want)
     if settings.hint ~= "on" then return end
-    local shown, problem = hint.update(want, menu_widget, settings_module.hint_text(settings))
+    local shown, problem = hint.update(want, menu_widget(), settings_module.hint_text(settings))
     problem = shown == false and problem or nil
     if problem and problem ~= hint_problem then log("hint\t" .. tostring(problem)) end
     hint_problem = problem
@@ -151,7 +161,7 @@ end
 -- Development only: equipment-eval.lua runs once on the game thread (output in equipment-eval.out), and equipment-request.txt
 -- ("open") asks for the menu, so Custom Training's development build (a separate Lua state) can try the API.
 local console = devconsole.new(MOD_DIR, { api = api, game = game, course = course, hint = hint,
-    settings = settings, menu_widget = function() return menu_widget end }, log)
+    settings = settings, menu_widget = menu_widget }, log)
 local REQUEST_PATH = MOD_DIR .. "equipment-request.txt"
 local function take_request()
     if not dev then return nil end

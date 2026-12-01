@@ -1,0 +1,21 @@
+// SimulatorUpgrade_JunonCompat_9200_P only (it builds on Junon Colosseum's tables): Training Dummy's three courses,
+// which Junon Colosseum carries for Training Dummy players, never show. Simulator Upgrade replaces Training Dummy, and
+// with Junon's own display flag left set in a save they showed as three blank rows that started Training Dummy fights
+// (owner, 2026-11-29: drop them in our compat pak). The rows stay, so no other row moves: they are shown and opened
+// only through a flag that no mod defines or sets.
+{
+  "tables": [
+    { "asset": "DataObject/Resident/Colosseum.uasset",
+      "rows": [
+        { "name": "COL99_TrainingDummy_DPS_vr",
+          "set": { "DisplayFlagID_Array": ["stfMod_SimulatorUpgrade_TrainingDummyRetired"],
+                   "OpenFlagID_Array": ["stfMod_SimulatorUpgrade_TrainingDummyRetired"] } },
+        { "name": "COL99_TrainingDummy_Tank_vr",
+          "set": { "DisplayFlagID_Array": ["stfMod_SimulatorUpgrade_TrainingDummyRetired"],
+                   "OpenFlagID_Array": ["stfMod_SimulatorUpgrade_TrainingDummyRetired"] } },
+        { "name": "COL99_TrainingDummy_Heal_vr",
+          "set": { "DisplayFlagID_Array": ["stfMod_SimulatorUpgrade_TrainingDummyRetired"],
+                   "OpenFlagID_Array": ["stfMod_SimulatorUpgrade_TrainingDummyRetired"] } }
+      ] }
+  ]
+}

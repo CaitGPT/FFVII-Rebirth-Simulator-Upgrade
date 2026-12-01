@@ -912,6 +912,29 @@ function M.course_title(context)
     return type(title) == "string" and title or nil
 end
 
+-- The course the simulator's menu shows now, for the stage key. The hooks' title lags: SelectedIndexChanged runs before
+-- the info panel changes, so it names the row the cursor left, and after a fight the list reopens on whatever was read
+-- last (2026-12-01: F7 on Custom Training offered Titan's stages; one row down from Beginner's Hall offered Beginner's
+-- Hall). So the panel is read when the key is pressed, found afresh each time (FindAllOf finds the menu's Blueprint,
+-- VR_Top_C). A give-up builds a new menu while the old one lingers with its old title, so the menu read is the one the
+-- list's hooks last named (`menu_name`); its name, not the object, is what is kept between calls (crash-220).
+function M.menu_name(context)
+    local menu = safe(function() return context:get() end)
+    if not valid(menu) then return nil end
+    local name = safe(function() return menu:GetFullName() end)
+    return type(name) == "string" and name or nil
+end
+function M.shown_course_title(name)
+    if not name then return nil end
+    for _, menu in ipairs(safe(FindAllOf, "EndColosseumMenu") or {}) do
+        if valid(menu) and safe(function() return menu:GetFullName() end) == name
+            and safe(function() return menu:IsVisible() end) == true then
+            return M.course_title({ get = function() return menu end })
+        end
+    end
+    return nil
+end
+
 -- The game's own choice window: UEndMenuAPI.ShowMessageWindow(context, text, options, flags). Junon Colosseum uses
 -- it in the field and in battle. On top of the simulator's menu it is untested.
 function M.open_picker(prompt, labels)

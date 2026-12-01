@@ -289,6 +289,25 @@ function tests.reports_read_the_pump_on_the_game_thread_and_log_rarely()
     assert(printed[1]:find("real 0,", 1, true), "the pump ran from the first frame: no real ExecuteInGameThread")
 end
 
+-- With a gate (game_thread_gate.lua) that has not opened: queued, no real call at all; once it opens, drained.
+function tests.no_real_call_before_the_gate_opens()
+    M._reset()
+    local u = fake_ue4ss()
+    local env = {LoopAsync = u.LoopAsync, ExecuteInGameThread = u.ExecuteInGameThread}
+    local gate = {open = false}
+    function gate.is_ready() return gate.open end
+    M.install(env, nil, gate)
+    local ran = 0
+    env.ExecuteInGameThread(function() end) -- a part's load-time call
+    env.LoopAsync(200, function() env.ExecuteInGameThread(function() ran = ran + 1 end); return false end)
+    play(u, env, 15)
+    assert(u.real_calls == 0, "no real ExecuteInGameThread before the gate opens: " .. u.real_calls)
+    assert(ran == 0)
+    gate.open = true
+    play(u, env, 2)
+    assert(u.real_calls > 0 and ran > 0, "drained once the gate opened")
+end
+
 local names = {}
 for name in pairs(tests) do names[#names + 1] = name end
 table.sort(names)

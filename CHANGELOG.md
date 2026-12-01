@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.0.1 (2026-12-01)
+
+Bug fixes.
+
+- **Custom Training no longer freezes when started again.** After a give-up, the next Custom Training start froze on
+  its first opponent, and the game closed about a minute later. The course still held the party from the fight that
+  had been given up, which the game had already removed. The party is now read afresh every moment, and each course
+  forgets its fight when it ends.
+- **Nothing is remembered across a level change.** The meters panel, Custom Training's panel and course names, the
+  Equipment entry in the key guide, the simulator's menu and the settings menu's window are found again each time
+  instead of being remembered. Remembered, they could crash the game after a fight or a level change on installs
+  without our test harness.
+- **No stage choice from within a course.** F7 opens Custom Training's settings, and it also opened "Choose a stage"
+  over the fight, which stayed after the settings closed. The stage picker's key now works only on the simulator's
+  course list.
+- **The stage key picks for the highlighted course.** On the course list, F7 could offer the stages of the course
+  highlighted before the last move, or after a fight of a course from earlier, and the stage chosen went to that course.
+  It now reads the highlighted course when the key is pressed.
+- **Junon Colosseum players:** the compatibility pak no longer lists Training Dummy's three courses, which Junon
+  Colosseum's tables carry. They could show as three blank rows on the simulator's Tutorial tab that started
+  Training Dummy fights. Custom Training replaces them.
+- The first game-thread call now waits until the game is up (the player controller's first restart) instead of
+  being made while mods load. Nothing changes on Windows.
+
 ## 1.0.0 (2026-11-23)
 
 First release. Simulator Upgrade brings together:

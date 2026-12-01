@@ -128,8 +128,12 @@ Marks: ✅ seen in game · 🟡 partly · ❌ tried and failed · 📖 read from
    Colosseum, `SimulatorUpgrade_JunonCompat_9200_P` is built on Junon Colosseum 1.2.1's own tables
    (`JunonColosseumFoyer\20261116-release-1.2.1\Foyer\Staging\End\Content\DataObject\Resident`, the build that
    matches the installed `JunonColosseum_999_P`), so its courses stay (its Colosseum has 142 rows to vanilla's 125). Those tables already carry Training Dummy's
-   rows (Junon was built on it), so Training Dummy's courses show with that variant too. Checked before building: none
-   of Junon's rows uses our territory, our position row or our timer slot 192.
+   rows (Junon was built on it), shown through Junon's flag `stfMod_JunonColosseum_TrainingDummyShown`. Since 1.0.1
+   the variant hides them: `data\junon-compat.json` (added by the build for any JunonCompat package) points their
+   display and open flags at `stfMod_SimulatorUpgrade_TrainingDummyRetired`, which nothing defines or sets. On
+   2026-11-29 the Epic rig showed them as three blank Lv 19 rows that started Training Dummy fights, with Training
+   Dummy not installed (why Junon's flag was set is not known). Checked before building: none of Junon's rows uses our
+   territory, our position row or our timer slot 192.
 
 ### Keys and buttons
 
@@ -1204,8 +1208,7 @@ else changed.
 
 - **Junon Colosseum players:** install `SimulatorUpgrade_JunonCompat_9200_P` instead of `SimulatorUpgrade_9200_P`
   (never both). It is built on Junon Colosseum 1.2.1's own tables, so Junon's courses stay. Those tables also carry
-  Training Dummy's courses, because Junon Colosseum was built on Training Dummy: a Junon player already sees them
-  today, and the compat pak keeps Junon as it is.
+  Training Dummy's courses, because Junon Colosseum was built on Training Dummy; since 1.0.1 the compat pak hides them.
 - **Training Dummy:** Simulator Overhaul replaces it (Custom Training's Passive, Aggressive and Healing are its three
-  courses). Remove Training Dummy; left installed, nothing breaks, but its courses are hidden (or, with the Junon
-  compat pak, shown alongside).
+  courses). Remove Training Dummy; left installed, nothing breaks, but its courses are hidden (with the Junon compat pak
+  too, since 1.0.1).

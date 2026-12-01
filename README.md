@@ -87,7 +87,7 @@ Nothing is written to your save.
    `enabled.txt` files turn them on.
 4. **Junon Colosseum players**: use the three `SimulatorUpgrade_JunonCompat_9200_P` files from the zip's `JunonCompat`
    folder instead of `SimulatorUpgrade_9200_P`, never both. They keep Junon Colosseum's courses. Junon Colosseum's
-   tables also carry Training Dummy's three courses, so those show, as they already do with Junon Colosseum.
+   tables also carry Training Dummy's three courses; these files hide them, since Custom Training replaces them.
 
 ### Other mods
 

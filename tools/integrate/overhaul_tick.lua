@@ -129,6 +129,8 @@ end
 -- and runs it when frames come back, and each replacement would be one more Lua thread in lua_instances. Only one that
 -- started and never finished (a UE4SS error escaped its drain) is replaced, after REAL_OVERDUE_MS.
 local function queue_real_drain()
+    -- No real call until the game is up (game_thread_gate.lua): under Proton one queued while mods start stops the game.
+    if M.gate and not M.gate.is_ready() then return end
     if M.real_pending_since then return end
     if M.real_started_tick and (M.ticks - M.real_started_tick) * M.BASE_MS < M.REAL_OVERDUE_MS then return end
     if M.real_done_tick and M.ticks - M.real_done_tick < 2 then return end
@@ -241,11 +243,13 @@ function M.start_reports(dir, dev, printer)
 end
 
 -- Replaces env's LoopAsync and ExecuteInGameThread and starts the master and watchdog. Call once, before the parts
--- load, after the real first ExecuteInGameThread (which registers UE4SS's game-thread callback while mods load).
-function M.install(env, logger)
+-- load, after gate.start() (game_thread_gate.lua), which makes the real first ExecuteInGameThread on the game thread
+-- once the game is up. Until the gate opens, functions are queued and no real call is made.
+function M.install(env, logger, gate)
     if real.LoopAsync then return M end
     real.LoopAsync, real.ExecuteInGameThread = env.LoopAsync, env.ExecuteInGameThread
     if logger then log = logger end
+    M.gate = gate
     env.LoopAsync = M.loop_async
     env.ExecuteInGameThread = M.execute_in_game_thread
     env.SimOverhaulGameTick = M.game_tick
@@ -258,6 +262,7 @@ end
 function M._reset()
     real, loops, queue, batch, batch_i = {}, {}, {}, nil, 1
     log = function() end
+    M.gate = nil
     M.ticks, M.gen, M.pump_tick, M.real_pending_since, M.draining_since = 0, 0, nil, nil, nil
     M.real_done_tick, M.real_started_tick = nil, nil
     for k in pairs(M.stats) do M.stats[k] = 0 end

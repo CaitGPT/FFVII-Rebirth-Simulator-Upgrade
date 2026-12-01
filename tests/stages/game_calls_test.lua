@@ -17,3 +17,14 @@ for _, script in ipairs({ "stages/session.lua", "main.lua" }) do
 end
 if #missing > 0 then error("not defined in game.lua: " .. table.concat(missing, ", ")) end
 assert(defined.course_title and defined.open_picker and defined.stream_request and defined.settled, "expected functions")
+-- The stage key offers the course the menu shows when the key is pressed, never the hooks' last title, which lags a
+-- move behind and survives a fight (2026-12-01: F7 on Custom Training offered Titan's stages).
+local key_block = read("main.lua"):match("if key_pressed then(.-)poll_picker%(%)")
+assert(defined.shown_course_title, "game.shown_course_title")
+assert(key_block, "main.lua's key block")
+assert(key_block:find("game.shown_course_title(menu_name)", 1, true), "the key reads the shown course")
+-- ...of the menu the list's hooks last named: a give-up builds a new menu and the old one lingers with its old title.
+assert(defined.menu_name, "game.menu_name")
+local hooks = select(2, read("main.lua"):gsub('hook_menu%("OnCourseMenu%w+", function%(context%)%s*\n[^\n]*\n%s*menu_name = game.menu_name%(context%)', ""))
+assert(hooks == 3, "SetupItem, PressedItem and SelectedIndexChanged record the menu's name, got " .. hooks)
+assert(not key_block:find("last_title", 1, true), "the key never offers the hooks' last title")

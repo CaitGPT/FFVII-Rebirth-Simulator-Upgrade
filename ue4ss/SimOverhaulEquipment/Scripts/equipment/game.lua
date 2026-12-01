@@ -43,14 +43,38 @@ function M.leader()
     return valid(leader) and leader or nil
 end
 
--- AEndGameState. Found once (FindFirstOf costs ~0.1-0.2 s) and kept while it stays the same object: it lives with
--- the persistent level of EndGame, which this game never unloads.
-local state_cache = nil
+-- Kept objects (crash-220). An object kept past one call is kept by its path and found again on each use, never as the
+-- wrapper: UE4SS's IsValid reads the object first, so a kept wrapper whose object the game has freed (a menu torn down
+-- by a given-up fight, a level change) crashes the game, and pcall can't catch it. StaticFindObject finds only objects
+-- that still exist. Where the path doesn't lead back to the object (checked when it is kept), the wrapper is kept as in
+-- 1.0.0. keep(object) on an object just obtained (alive) -> a ref; kept(ref) -> the object, or nil once it is gone.
+function M.keep(object)
+    if not valid(object) then return nil end
+    local name = safe(function() return object:GetFullName() end)
+    local path = type(name) == "string" and name:match("^%S+ (/.+)$") or nil
+    local back = path and safe(StaticFindObject, path)
+    local here = safe(function() return object:GetAddress() end)
+    if here and valid(back) and safe(function() return back:GetAddress() end) == here then return { path = path } end
+    return { object = object }
+end
+function M.kept(ref)
+    if not ref then return nil end
+    if ref.path then
+        local object = safe(StaticFindObject, ref.path)
+        return valid(object) and object or nil
+    end
+    return valid(ref.object) and ref.object or nil
+end
+
+-- AEndGameState. Found once (FindFirstOf costs ~0.1-0.2 s) and kept (by path) while it stays the same object: it lives
+-- with the persistent level of EndGame, which this game never unloads.
+local state_ref = nil
 function M.game_state()
-    if state_cache and valid(state_cache) then return state_cache end
-    local found = safe(FindFirstOf, "EndGameState")
-    state_cache = valid(found) and found or nil
-    return state_cache
+    local state = M.kept(state_ref)
+    if state then return state end
+    state = safe(FindFirstOf, "EndGameState")
+    state_ref = M.keep(state)
+    return valid(state) and state or nil
 end
 
 function M.pause_bits()

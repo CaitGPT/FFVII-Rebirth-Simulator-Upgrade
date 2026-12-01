@@ -179,12 +179,36 @@ local function draw(self, view)
     text(self.footer, view.footer, PAD, y + 19, WIDTH + 260 - 2 * PAD, 24)
 end
 
+-- Kept objects (crash-220). The panel is kept by its path and found again on each call, never as the wrapper: a level
+-- change takes it off the screen, the next garbage collection frees it, and UE4SS's IsValid on a kept wrapper reads the
+-- freed object, which crashes the game where pcall can't catch it. StaticFindObject finds only objects that still
+-- exist. Where the path doesn't lead back to the panel (checked when it is made), the wrapper is kept as in 1.0.0.
+-- Its parts are touched only in a call that has just found it.
+local function keep(object)
+    local name = safe(function() return object:GetFullName() end)
+    local path = type(name) == "string" and name:match("^%S+ (/.+)$") or nil
+    local back = path and safe(StaticFindObject, path)
+    local here = safe(function() return object:GetAddress() end)
+    if here and valid(back) and safe(function() return back:GetAddress() end) == here then return { path = path } end
+    return { object = object }
+end
+local function current()
+    if not ui then return nil end
+    local widget = ui.ref.path and find(ui.ref.path) or (not ui.ref.path and valid(ui.ref.object) and ui.ref.object) or nil
+    if not widget then ui = nil; return nil end
+    ui.widget = widget
+    return widget
+end
+
 -- Shows the view (creating the widgets the first time, and again after a level change took them away).
 function M.show(view, world_object)
-    if not (ui and valid(ui.widget) and safe(function() return ui.widget:IsInViewport() end)) then
+    local widget = current()
+    if not (widget and safe(function() return widget:IsInViewport() end)) then
         local made, problem = create(world_object)
         if not made then return false, problem end
         ui = made
+        ui.ref = keep(ui.widget)
+        print("[SimOverhaulCustomTraining] panel created, kept by " .. (ui.ref.path and "path" or "wrapper") .. "\n")
     end
     safe(function() ui.widget:SetVisibility(VISIBLE) end)
     local ok, err = pcall(draw, ui, view)
@@ -192,7 +216,8 @@ function M.show(view, world_object)
 end
 
 function M.hide()
-    if ui and valid(ui.widget) then safe(function() ui.widget:SetVisibility(COLLAPSED) end) end
+    local widget = current()
+    if widget then safe(function() widget:SetVisibility(COLLAPSED) end) end
 end
 
 return M

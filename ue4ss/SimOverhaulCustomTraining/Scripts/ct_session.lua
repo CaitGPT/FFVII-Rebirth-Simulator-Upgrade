@@ -366,6 +366,7 @@ function M:ours()
 end
 
 function M:begin(now)
+    self:forget_course()
     self.active, self.gone_since = true, nil
     self.stale, self.pending, self.misses = {}, {}, {}
     self.wave, self.wave_started, self.wave_replaced, self.last_clear = 0, nil, true, nil
@@ -403,6 +404,17 @@ function M:finish()
     self.emit("end")
     self.log("end\tdifficulty put back to " .. tostring(saved and saved.value) .. "/" .. tostring(saved and saved.set))
     self.active, self.difficulty_saved, self.pending, self.stale, self.anchor_key, self.anchor_spot = false, nil, {}, {}, nil, nil
+    self:forget_course()
+end
+
+-- What one course knew of its fight goes with it: the next course starts from nothing it can't read afresh. Its party
+-- above all: actors die with their fight (giving up frees them), and a kept one read again crashes the game, which pcall
+-- can't catch (1.0.0: every second start after a give-up froze on "begin" and the game exited a minute later).
+function M:forget_course()
+    self.party_members, self.party_last, self.party_seen = nil, nil, nil
+    self.placed, self.removed_at, self.retired_at, self.member_keys = nil, nil, nil, nil
+    self.kept_at_change, self.watch_ds, self.change_at, self.ref_floor, self.ref_at = nil, nil, nil, nil, nil
+    self.arena, self.arena_floor = nil, nil
 end
 
 -- How long a requested spawn may take before it is asked for again.
@@ -1158,7 +1170,7 @@ function M:clean_party(members)
 end
 
 function M:party_tick(now)
-    local members = self.game.party()
+    local members = self.party_members or self.game.party()
     self.party_members = members
     if self.clean_times and self.clean_times[1] and now >= self.clean_times[1] then
         table.remove(self.clean_times, 1)
@@ -1269,6 +1281,10 @@ function M:tick()
         end
     end
     if not self.active then return false end
+    -- The party as it stands now, read at the start of every tick and dropped at its end: no actor is kept from one tick
+    -- to the next. keep_up places the enemies around the party before party_tick runs, and it used the members of the
+    -- last tick, so a new course's first tick read the given-up course's freed Cloud (2026-11-27/29, the second start).
+    self.party_members = self.game.party()
     self:panel_tick(now)
     -- Spawns only into a running round: one of ours is always kept until its replacement is there, so none means the
     -- round is over (given up, or the course is closing) and nothing may be spawned into it.
@@ -1342,6 +1358,7 @@ function M:tick()
     if at then self.status.leader = { x = math.floor(at.X), y = math.floor(at.Y), z = math.floor(at.Z) } end
     local fps = leader_actor and self.game.frame_rate and self.game.frame_rate(leader_actor)
     if fps then self.status.fps = math.floor(fps + 0.5) end
+    self.party_members = nil
     return true
 end
 

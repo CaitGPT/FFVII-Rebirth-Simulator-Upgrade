@@ -37,6 +37,9 @@ if (-not $Config.GameRoot) { throw "Set GameRoot in $ConfigPath (see build-confi
 # Loads after Junon Colosseum (999) and Training Dummy, which replace the same tables (docs/COORDINATION.md).
 if ($PackageName -notmatch '^[A-Za-z0-9_]+_P$') { throw "PackageName must end in _P: $PackageName" }
 $LuaModName = 'SimOverhaulCustomTraining'
+# The Junon Colosseum variant also hides Training Dummy's three courses, which Junon's tables carry
+# (data\junon-compat.json; owner, 2026-11-29). Added here so a rebuild can't leave it out.
+if ($PackageName -match 'JunonCompat' -and -not ($Spec -contains 'data\junon-compat.json')) { $Spec = @($Spec) + 'data\junon-compat.json' }
 
 $CourseRow = 'COL99_SimOverhaul_CT_Custom_vr'
 $Tables = @('Colosseum', 'EnemyTerritory', 'EnemyTerritoryLevel', 'ColosseumPositionData', 'EnemyParameter')
