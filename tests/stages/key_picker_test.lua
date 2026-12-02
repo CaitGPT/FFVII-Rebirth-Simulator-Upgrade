@@ -24,6 +24,18 @@ eq(stages.key_allowed(state, { in_battle = false }, select_mode), true, "on the 
 ok, why = stages.key_allowed(state, { in_battle = false }, off)
 eq(ok, false, "picker off"); eq(why, "picker off", "why, off")
 
+-- A course row pressed: the team screen follows, and the key offers nothing there or on the summon level and
+-- "Begin challenge?" screens (owner, 2026-12-01). Back on the list, it works again.
+local team = stages.new_menu_state()
+stages.menu_event(team, "list")
+stages.menu_event(team, "chosen")
+ok, why = stages.key_allowed(team, { in_battle = false }, key_mode)
+eq(ok, false, "team screen"); eq(why, "not on the course list", "why, team screen")
+stages.menu_event(team, "team")
+eq(select(1, stages.key_allowed(team, { in_battle = false }, key_mode)), false, "team screen, a teammate picked")
+stages.menu_event(team, "list")
+eq(stages.key_allowed(team, { in_battle = false }, key_mode), true, "back on the course list")
+
 -- "Begin challenge?" Yes: the course runs. F7 now opens Custom Training's settings, and no stage is offered.
 stages.menu_event(state, "confirmed")
 ok, why = stages.key_allowed(state, nil, select_mode)
@@ -35,10 +47,23 @@ eq(ok, false, "in the fight")
 stages.menu_event(state, "list")
 eq(stages.key_allowed(state, { in_battle = false }, key_mode), true, "back on the course list after a give-up")
 
+-- Back on the list after a course: the key offers the course just played, even while the menu still shows an earlier
+-- course's title (the list is still loading), until the player moves the highlight.
+local played = stages.new_menu_state()
+stages.menu_event(played, "list")
+eq(stages.key_course(played, "Barret"), "Barret", "no course played yet: the course shown")
+stages.menu_event(played, "confirmed", "Custom Training")
+stages.menu_event(played, "list")
+eq(stages.key_course(played, "Titan"), "Custom Training", "after a give-up: the course just played")
+stages.menu_event(played, "list")
+eq(stages.key_course(played, nil), "Custom Training", "the menu's title not read yet")
+stages.menu_event(played, "moved")
+eq(stages.key_course(played, "Tifa"), "Tifa", "after a move: the course shown")
+
 -- A fight the menu's events missed still counts as a course.
 ok, why = stages.key_allowed(state, { in_battle = true }, key_mode)
 eq(ok, false, "a fight on the list's state"); eq(why, "a course is running", "why, a fight")
 
 -- Events the key doesn't track change nothing.
-stages.menu_event(state, "team")
+stages.menu_event(state, "tag")
 eq(state.on_list, true, "an unknown event leaves the state")

@@ -28,3 +28,14 @@ assert(defined.menu_name, "game.menu_name")
 local hooks = select(2, read("main.lua"):gsub('hook_menu%("OnCourseMenu%w+", function%(context%)%s*\n[^\n]*\n%s*menu_name = game.menu_name%(context%)', ""))
 assert(hooks == 3, "SetupItem, PressedItem and SelectedIndexChanged record the menu's name, got " .. hooks)
 assert(not key_block:find("last_title", 1, true), "the key never offers the hooks' last title")
+assert(key_block:find("stages.key_course(menu_state, game.shown_course_title(menu_name))", 1, true),
+    "after a course the key offers the course just played")
+local main_text = read("main.lua")
+assert(main_text:find('stages.menu_event(menu_state, "chosen")', 1, true), "a pressed course row leaves the list")
+for _, event in ipairs({ "OnCharaSelectMenuSelectedIndexChanged", "OnCharaSelectMenuPressedItem",
+        "OnSummonLevelSelectMenuSelectedIndexChanged", "OnSummonLevelSelectMenuPressedItem", "OnNoButtonPressed" }) do
+    assert(main_text:find('"' .. event .. '"', 1, true), event .. " hooked as a team screen")
+end
+local _, moved = main_text:gsub('stages%.menu_event%(menu_state, "moved"%)', "")
+assert(moved == 2, "PressedItem and SelectedIndexChanged end the course-just-played rule, got " .. moved)
+assert(main_text:find('stages.menu_event(menu_state, "confirmed", title)', 1, true), "confirm records the course")

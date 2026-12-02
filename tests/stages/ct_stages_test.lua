@@ -5,9 +5,11 @@ local catalogue = require("stages.data")
 local api = require("stages_api")
 
 local index = stages.title_index(catalogue, nil)
-local by_id = stages.course_by_title(index, "$menu_Colosseum_CourseTitle_COL99_SimOverhaul_CT_Custom_vr")
+local by_id = stages.course_by_title(index, "$menu_Colosseum_CourseTitle_COL99_SimOverhaul_CT_Custom")
 local by_text = stages.course_by_title(index, "Custom Training")
 assert(by_id and by_id.key == "COL99_SimOverhaul_CT_Custom_vr", "Custom Training found by its title id")
+-- That id is the one data/custom-training.json gives its row, with no "_vr". For a few seconds after the list wraps
+-- onto Custom Training the menu shows the id, not the English title (2026-12-02, 1.0.2 rc).
 assert(by_text == by_id, "and by the title Custom Training puts on screen")
 assert(by_id.needs_m == 0 and by_id.excluded == false, "no room limit, not excluded")
 

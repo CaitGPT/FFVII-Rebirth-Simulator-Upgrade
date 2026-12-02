@@ -125,25 +125,33 @@ hook_menu("OnCourseMenuSetupItem", function(context)
     stages.menu_event(menu_state, "list")
     menu_name = game.menu_name(context) or menu_name
 end)
--- A course is selected: remember its title and, with picker = select, offer its stages.
+-- A course is selected: remember its title and, with picker = select, offer its stages. The team screen follows; the
+-- key offers nothing there.
 hook_menu("OnCourseMenuPressedItem", function(context)
-    stages.menu_event(menu_state, "list")
+    stages.menu_event(menu_state, "chosen")
     menu_name = game.menu_name(context) or menu_name
+    stages.menu_event(menu_state, "moved")
     last_title = game.course_title(context)
     if read_settings().picker == "select" then offer(last_title) end
 end)
+-- The screens after choosing a course (team, summon level, "Begin challenge?" No): the key offers nothing there.
+for _, event in ipairs({ "OnCharaSelectMenuSelectedIndexChanged", "OnCharaSelectMenuPressedItem",
+        "OnSummonLevelSelectMenuSelectedIndexChanged", "OnSummonLevelSelectMenuPressedItem", "OnNoButtonPressed" }) do
+    hook_menu(event, function() stages.menu_event(menu_state, "team") end)
+end
 -- The highlight moved. The title read here is the row the cursor left; the key reads the menu again when pressed.
 hook_menu("OnCourseMenuSelectedIndexChanged", function(context)
     stages.menu_event(menu_state, "list")
     menu_name = game.menu_name(context) or menu_name
+    stages.menu_event(menu_state, "moved")
     last_title = game.course_title(context)
 end)
 -- The course is confirmed: apply the remembered choice. From here until the course list shows again, the key offers
 -- nothing.
 hook_menu("OnYesButtonPressed", function(context)
-    stages.menu_event(menu_state, "confirmed")
     local settings = read_settings()
     local title = game.course_title(context) or last_title
+    stages.menu_event(menu_state, "confirmed", title)
     if title and not picker then session.course_selected(title, settings) end
     local stage, why = session.course_confirmed(os.time(), settings)
     if not stage then log("course\tvanilla\t" .. tostring(why)) end
@@ -217,7 +225,7 @@ LoopAsync(TICK_MS, function()
                     if allowed then
                         allowed, why = stages.key_allowed(menu_state, { in_battle = game.in_battle() }, settings)
                     end
-                    local title = allowed and game.shown_course_title(menu_name)
+                    local title = allowed and stages.key_course(menu_state, game.shown_course_title(menu_name))
                     if allowed and not title then allowed, why = false, "the highlighted course was not read" end
                     if allowed then offer(title) elseif why ~= "picker off" then log("key\tno picker: " .. why) end
                 end

@@ -1028,7 +1028,7 @@ return {
         },
         {
             key = "COL99_SimOverhaul_CT_Custom_vr",
-            title_id = "$menu_Colosseum_CourseTitle_COL99_SimOverhaul_CT_Custom_vr",
+            title_id = "$menu_Colosseum_CourseTitle_COL99_SimOverhaul_CT_Custom",
             title = "Custom Training",
             needs_m = 0.0,
             excluded = false,

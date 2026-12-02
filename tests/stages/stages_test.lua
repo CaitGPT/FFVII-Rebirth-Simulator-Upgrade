@@ -103,6 +103,12 @@ eq(stages.blocked(corel, ordinary, context({ continent = "EASTC" }), defaults), 
 eq(stages.blocked(corel, odin, context(), defaults), "too small", "Odin does not fit Corel")
 eq(stages.blocked(corel, ordinary, context({ flag = function() return false end }), defaults), "locked", "locked")
 eq(stages.blocked(corel, ordinary, context({ can_stream = false }), defaults), "needs the level helper", "no helper")
+-- The helper can take a stage while it is ready and was heard within the quiet window, not only in the last 3 s
+eq(stages.helper_usable(true, 100, 110, 60), true, "heard 10 s ago: usable")
+eq(stages.helper_usable(true, 100, 160, 60), true, "heard 60 s ago: usable")
+eq(stages.helper_usable(true, 100, 161, 60), false, "heard 61 s ago: gone")
+eq(stages.helper_usable(false, 100, 101, 60), false, "not ready: not usable")
+eq(stages.helper_usable(true, nil, 101, 60), false, "never heard: not usable")
 eq(stages.blocked(void, phoenix, context({ continent = "EASTC" }), defaults), nil, "the white void takes Phoenix anywhere")
 eq(stages.blocked(void, phoenix, context({ cleared = false }), defaults), "locked", "the white void before the game is finished")
 eq(stages.blocked({ id = "x", kind = "streamed", radius_m = 50, unlock = {}, levels = {} }, ordinary, context(), defaults),

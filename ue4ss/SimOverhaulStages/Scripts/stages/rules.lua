@@ -99,8 +99,17 @@ end
 --   flag       = function(name) -> boolean a story flag
 --   progress   = number or nil             chapter progress (12000 = Chapter 12)
 --   cleared    = boolean                   the game has been finished (chapter select released)
---   can_stream = boolean                   the level-load helper is present
+--   can_stream = boolean                   the level-load helper can take a stage (M.helper_usable)
 -- }
+
+-- Can the level helper take a stage? Its heartbeat comes from inside the game's own Blueprint ticks and camera
+-- updates, and on the simulator's course list, or just after a give-up, those can stop for longer than a few seconds.
+-- A stage request is a line in a file that the helper takes at its next tick, so a quiet helper can still take it:
+-- it must have said it is ready and have been heard within `quiet` seconds. (Waiting for the loader to go idle,
+-- `settled`, still wants a heartbeat from the last few seconds.)
+function M.helper_usable(ready, heard_at, now, quiet)
+    return ready == true and heard_at ~= nil and now - heard_at <= quiet
+end
 
 -- A stage's unlock is one of: { flag = name } | { progress = n } | { cleared = true }.
 -- A finished game unlocks progress-gated stages too: chapter replays lower the progress number.
@@ -243,14 +252,30 @@ end
 -- Simulator Upgrade the key is also Custom Training's settings key, F7, and it offered a stage over the fight). The
 -- simulator menu's own events say where it is: the course list shown, moved or picked from ("list"), and "Begin
 -- challenge?" Yes ("confirmed"). A fight counts as a course too. No game object is kept for this (crash-220).
-function M.new_menu_state() return { on_list = false, in_course = false } end
+function M.new_menu_state() return { on_list = false, in_course = false, played = nil } end
 
-function M.menu_event(state, kind)
+-- kind: "list" (a course list event), "chosen" (a course row pressed: the team screen follows), "team" (team,
+-- summon level or "Begin challenge?" No), "confirmed" (a course starts; title = its title), "moved" (the player moved
+-- the highlight or pressed a row). The key works only between a "list" and the next "chosen", "team" or "confirmed"
+-- (owner, 2026-12-01: F7 does nothing outside the screens where the picker belongs).
+function M.menu_event(state, kind, title)
     if kind == "list" then
         state.on_list, state.in_course = true, false
+    elseif kind == "chosen" or kind == "team" then
+        state.on_list = false
     elseif kind == "confirmed" then
-        state.on_list, state.in_course = false, true
+        state.on_list, state.in_course, state.played = false, true, title
+    elseif kind == "moved" then
+        state.played = nil
     end
+end
+
+-- The course the key offers. Back on the list after a course, the game highlights that course again, but its menu
+-- can still show an earlier course's title while the list loads (2026-12-01: Titan's, 4 s into the return from a
+-- Custom Training give-up, with the list not yet on screen). Until the player moves, the key offers the course just
+-- played; after that, the course the menu shows.
+function M.key_course(state, shown)
+    return state.played or shown
 end
 
 -- view = { in_battle = bool|nil }. Returns true, or false and the reason.

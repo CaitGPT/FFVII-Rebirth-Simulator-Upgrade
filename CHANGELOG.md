@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.2 (2026-12-02)
+
+- **The stage key right after a give-up**: F7 pressed while the course list was coming back offered no stages. The
+  level helper's heartbeat pauses while the game loads, and the stages part took that as no helper, which left only
+  the simulator's own stage. A helper that is ready and was heard within the last minute now counts, so a course
+  confirmed during such a pause also keeps its remembered stage. If the helper really has gone, the fight still
+  starts on the standard simulator after about 10 seconds.
+- **The stage key after a course**: back on the course list after a give-up or a finished course, F7 could offer
+  the stages of an earlier course, which the menu still showed while the list loaded. Until you move the highlight,
+  it now offers the course you just played, which the list highlights.
+- **The stage key only on the course list**: F7 also opened "Choose a stage" on the screens after choosing a
+  course (team, summon level, "Begin challenge?"). It now does nothing there.
+- **The stage key on Custom Training after the list wraps**: moving up from the top of the list onto Custom Training,
+  F7 did nothing for a few seconds. It now opens the stages.
+- **Fewer hitches**: the level helper wrote its status file and looked for stage requests on the game's thread, where
+  a file write now and then took 50-100 ms; a background thread does that now. Moving along the course list, the
+  Custom Training part searched every text block for its own rows (about 0.6 s a move); it now searches once when the
+  menu opens.
+
 ## 1.0.1 (2026-12-01)
 
 Bug fixes.

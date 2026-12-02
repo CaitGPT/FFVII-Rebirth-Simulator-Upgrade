@@ -53,7 +53,7 @@ function M.new(deps)
             flag = game.flag,
             progress = game.progress(),
             cleared = game.cleared(),
-            can_stream = game.can_stream(),
+            can_stream = game.helper_usable(),
         }
     end
 

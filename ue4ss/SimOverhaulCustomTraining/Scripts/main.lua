@@ -160,7 +160,7 @@ local function hook_menu(name, fn)
     pcall(RegisterHook, "/Script/EndGame.EndColosseumMenu:" .. name, fn)
 end
 for _, name in ipairs({ "OnCourseMenuSetupItem", "OnCourseMenuSelectedIndexChanged", "OnCourseMenuPressedItem" }) do
-    hook_menu(name, function(context) course_text.remember(game.safe(function() return context:get() end)) end)
+    hook_menu(name, function(context) course_text.remember(game.safe(function() return context:get() end), name) end)
 end
 
 -- Battle functions are called only once a party character has been possessed: calls from the title screen have

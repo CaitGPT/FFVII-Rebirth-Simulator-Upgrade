@@ -235,7 +235,7 @@ folder:
 
 | File | Written by | Holds |
 | --- | --- | --- |
-| `stages-helper.txt` | helper, twice a second | its tick, whether its checks passed, whether the package loader is busy |
+| `stages-helper.txt` | helper (since 1.3.2 from its own thread: on change, else every 2 s) | its tick, whether its checks passed, whether the package loader is busy |
 | `stages-request.txt` | Lua | `load`, name, package, x, y, z, yaw; or `unload`, name |
 | `stages-ack.txt` | helper | name, `loaded`, `unloaded` or `refused`, and a reason |
 

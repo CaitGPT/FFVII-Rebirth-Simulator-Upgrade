@@ -470,7 +470,7 @@ function M.cleared() return M.flag("stfComn_Release_ChapterSelect") end
 -- Streamed stages. UE4SS 3.0.1's Lua cannot call LevelStreamingDynamic.LoadLevelInstance (its bool out-parameter
 -- breaks the argument stack), so the native helper (native/, dlls/main.dll) makes that call on the game thread.
 -- The two sides talk through files in the mod's folder, as Junon Colosseum's do:
---   stages-helper.txt   written by the helper twice a second: tick, ready (its checks on the game's code passed)
+--   stages-helper.txt   written by the helper on change, else every 2 s: tick, ready (its checks passed), loading
 --   stages-request.txt  written here: load <tab> name <tab> package <tab> x <tab> y <tab> z <tab> yaw, one per line
 --   stages-ack.txt      written by the helper: name <tab> loaded | refused <tab> reason
 -- The helper loads each level as a new instance called `name` at that position. Everything after that is plain Lua
@@ -478,7 +478,7 @@ function M.cleared() return M.flag("stfComn_Release_ChapterSelect") end
 local MOD_DIR = (debug.getinfo(1, "S").source:match("^@(.*[\\/])[Ss]cripts[\\/]")) or ""
 local helper = { tick = nil, changed_at = nil, ready = false, loading = true, idle_since = nil }
 
--- The helper's clock in milliseconds (it moves every half second), for timing notes in the log; nil without a helper.
+-- The helper's clock in milliseconds (it moves with each status write, at least every 2 s), for timing notes in the log; nil without a helper.
 function M.clock()
     return tonumber(helper.tick)
 end
@@ -512,9 +512,13 @@ function M.settled(now, since, idle_seconds, blind_seconds)
     return now - since >= blind_seconds
 end
 
+-- Seconds without a new heartbeat before the helper counts as gone. Since helper 1.3.2 an unchanged status is
+-- rewritten only every 2 s (file writes on the game thread caused hitches), so 3 s left no room for a late
+-- poll or a whole-second clock; 6 s does. A helper that stops ticking still reads as gone within 6 s.
+local HELPER_QUIET_LIMIT = 6
 function M.can_stream(now)
     now = now or os.time()
-    return helper.ready and helper.changed_at ~= nil and now - helper.changed_at <= 3
+    return helper.ready and helper.changed_at ~= nil and now - helper.changed_at <= HELPER_QUIET_LIMIT
 end
 
 -- Appends one line to the request file (written whole, then renamed, so the helper never reads half a line).

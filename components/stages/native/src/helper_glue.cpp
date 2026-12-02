@@ -1,4 +1,5 @@
 #include <mutex>
+#include <thread>
 #include <cstdio>
 // Simulator Stages level helper: this mod's own part. tools/make_helper_source.py stitches it together with
 // sections copied from Junon Colosseum's helper to make main.cpp.
@@ -7,7 +8,9 @@
 // out-parameter breaks the Lua argument stack), so this helper makes that one call. The Lua side writes requests to
 // stages-request.txt in the mod's folder; the helper takes them on the game thread, at a Blueprint tick, one per
 // frame, while the package loader is idle, and writes the outcome to stages-ack.txt. It also writes
-// stages-helper.txt twice a second so the Lua side can tell it is alive and able to work.
+// stages-helper.txt (on change, else every 2 s) so the Lua side can tell it is alive and able to work. Since 1.3.2
+// a background thread does that file work and looks for requests; the game thread touches a file only to take
+// requests that are there (see Files and Intake).
 //
 // It reads no game memory beyond what the copied sections check byte for byte, writes none, and changes no save.
 //
@@ -225,19 +228,124 @@ namespace
     constexpr ULONGLONG MaxDefer=8000;   // ms a request waits for the loader to go idle before it is served anyway
     constexpr size_t MaxQueue=64;
 
+    // ---- file work off the game thread (2026-12-01) ----
+    // Measured on the owner's PC with the game and OBS running: writing and renaming a one-line file took 0.2-2.5 ms
+    // typically but 50-100 ms at the tail, and a stat up to 69 ms. 1.3.1 wrote stages-helper.txt twice a second and
+    // looked for stages-request.txt five times a second at game-thread safe points, in every map: visible hitches.
+    // Now one background thread does this helper's regular file work. The game thread only hands it the status
+    // (every 500 ms, as before) and queues acks. For requests the thread only looks whether stages-request.txt exists
+    // (the stat five times a second was the cost); the game thread takes and reads the file itself, and only when it
+    // is there (see Intake). Rare start-up and trace lines are unchanged.
+    namespace Files
+    {
+        constexpr int PeriodMs=100;          // how often the thread looks
+        constexpr ULONGLONG Heartbeat=2000;  // an unchanged status is rewritten this often (the Lua allows 6 s)
+        std::mutex lock;                     // guards everything below except the atomics
+        std::string status;                  // ready/loading/queued lines: a change is written at once
+        std::string diag;                    // the Diag line: written with the status, never a reason to write
+        ULONGLONG statusTick=0;              // the game thread's clock when it sampled the status
+        uint64_t statusSeq=0;                // one per sample
+        std::vector<std::string> acks;       // lines for stages-ack.txt, oldest first
+        std::atomic<bool> requestSeen{false}; // stages-request.txt was there at the thread's last look
+        std::atomic<bool> intakeOpen{false}; // the game thread would take requests now (armed, checks passed)
+        std::atomic<bool> running{false};
+        // On the heap, never a global std::thread: a process exit ends the thread and then runs the DLL's static
+        // destructors, and a global std::thread still joinable calls std::terminate() there (the telemetry
+        // exporter's abort, 2026-11-28). Stop() runs only from the mod's destructor (UE4SS's uninstall_mod).
+        std::thread* worker=nullptr;
+
+        void Sample(ULONGLONG now,std::string body,std::string diagLine)
+        {
+            std::lock_guard<std::mutex> hold(lock);
+            status=std::move(body); diag=std::move(diagLine); statusTick=now; ++statusSeq;
+        }
+        void QueueAck(std::string line)
+        {
+            std::lock_guard<std::mutex> hold(lock);
+            if(acks.size()<4*MaxQueue) acks.push_back(std::move(line));
+        }
+        // Written to a temporary file and renamed, so a reader never sees half of it.
+        void WriteStatus(const std::string& text)
+        {
+            const std::string path=Shared("stages-helper.txt");
+            {
+                std::ofstream out(path+".tmp",std::ios::trunc);
+                if(!out) return;
+                out<<text;
+            }
+            std::error_code ec;
+            std::filesystem::rename(path+".tmp",path,ec);
+        }
+        void WriteAcks()
+        {
+            std::vector<std::string> lines;
+            { std::lock_guard<std::mutex> hold(lock); lines.swap(acks); }
+            if(lines.empty()) return;
+            std::ofstream out(Shared("stages-ack.txt"),std::ios::app);
+            for(const auto& line:lines) out<<line;
+        }
+        // Only whether the file exists: the Lua rewrites stages-request.txt (read, append, rename over) on the game
+        // thread, so taking the file from this thread could land between the Lua's read and its rename and serve the
+        // lines it had read twice (helper 1.3.2 before this fix). The game thread takes it instead (Intake).
+        void LookForRequests()
+        {
+            std::error_code ec;
+            if(std::filesystem::exists(Shared("stages-request.txt"),ec)) requestSeen.store(true,std::memory_order_release);
+        }
+        void Loop()
+        {
+            std::string written; uint64_t writtenSeq=0; ULONGLONG wroteAt=0;
+            while(running.load(std::memory_order_acquire)){
+                std::this_thread::sleep_for(std::chrono::milliseconds(PeriodMs));
+                try {
+                    if(intakeOpen.load(std::memory_order_acquire)) LookForRequests();
+                    WriteAcks();
+                    std::string body, line; ULONGLONG tick=0; uint64_t seq=0;
+                    { std::lock_guard<std::mutex> hold(lock); body=status; line=diag; tick=statusTick; seq=statusSeq; }
+                    // Only a new sample is written, with the game thread's own clock: if the game thread stops
+                    // sampling, the tick stops moving and the Lua sees the helper go quiet, as before.
+                    if(body.empty() || seq==writtenSeq) continue;
+                    const ULONGLONG now=GetTickCount64();
+                    if(body==written && now-wroteAt<Heartbeat) continue;
+                    WriteStatus("tick\t"+std::to_string(tick)+"\n"+body+"diag\t"+line+"\n");
+                    written=body; writtenSeq=seq; wroteAt=now;
+                } catch(...) {}
+            }
+            try { WriteAcks(); } catch(...) {}
+        }
+        void Start()
+        {
+            if(worker) return;
+            running.store(true,std::memory_order_release);
+            try { worker=new std::thread(Loop); } catch(...) { running.store(false,std::memory_order_release); worker=nullptr; }
+        }
+        // The thread sees the flag within one PeriodMs sleep; returns once it has ended.
+        void Stop()
+        {
+            running.store(false,std::memory_order_release);
+            if(!worker) return;
+            if(worker->joinable()) worker->join();
+            delete worker;
+            worker=nullptr;
+        }
+    }
+
+    // Any thread: Files' thread appends the line to stages-ack.txt within PeriodMs.
     void Ack(const std::wstring& name,const std::string& result)
     {
-        std::ofstream out(Shared("stages-ack.txt"),std::ios::app);
-        out<<std::string(name.begin(),name.end())<<"\t"<<result<<"\n";
+        Files::QueueAck(std::string(name.begin(),name.end())+"\t"+result+"\n");
     }
+    // Game thread, at a safe point with the checks passed, once Files' thread has seen stages-request.txt: take the
+    // file (rename, so a request written meanwhile is not lost), read and check it, as 1.3.1 did. The Lua writes the
+    // file on the game thread too, so taking it here can never land inside the Lua's read-append-rename (it did from
+    // Files' thread, and the Lua's rename then put the lines already taken back to be served twice). Bad lines are
+    // refused; a request's time starts here, so MaxDefer counts time the game thread could serve.
     void Intake(ULONGLONG now)
     {
-        static ULONGLONG next=0;
-        if(now<next) return;
-        next=now+200;
+        if(!Files::requestSeen.load(std::memory_order_acquire)) return;   // the usual case: one atomic load
+        Files::requestSeen.store(false,std::memory_order_release);          // a file written after the rename is seen again
         std::error_code ec;
         const std::filesystem::path request=Shared("stages-request.txt"), taken=Shared("stages-request.taken");
-        if(!std::filesystem::exists(request,ec)) return;
         std::filesystem::remove(taken,ec);
         std::filesystem::rename(request,taken,ec);
         if(ec) return;
@@ -254,7 +362,7 @@ namespace
                 u.unload=true;
                 u.name.assign(part[1].begin(),part[1].end());
                 u.at=now;
-                if(queue.size()<MaxQueue) queue.push_back(u);
+                if(queue.size()<MaxQueue) queue.push_back(std::move(u));   // dropped silently when full, as before
                 continue;
             }
             if(part.size()!=7 || part[0]!="load") continue;
@@ -269,26 +377,22 @@ namespace
             if(r.package.rfind(L"/Game/Level/",0)!=0 || r.package.size()>300 || !plainName){ Ack(r.name,"refused\tbad_request"); continue; }
             if(queue.size()>=MaxQueue){ Ack(r.name,"refused\tqueue_full"); continue; }
             r.at=now;
-            queue.push_back(r);
+            queue.push_back(std::move(r));
         }
         in.close();
         std::filesystem::remove(taken,ec);
     }
-    // Twice a second: proof for the Lua side that the helper is running on the game thread and its checks passed.
+    // Every 500 ms: proof for the Lua side that the helper is running on the game thread and its checks passed. The
+    // game thread only builds the lines; Files' thread writes them when ready, loading or queued change, and at
+    // least every Heartbeat while samples keep coming.
     void Beat(ULONGLONG now,bool loading)
     {
         static ULONGLONG next=0;
         if(now<next) return;
         if(!next) Trace(std::string("game thread: first heartbeat, ready ")+(Loader::Verify()&&!faulted.load()?"1":"0"));
         next=now+500;
-        const std::string path=Shared("stages-helper.txt");
-        {
-            std::ofstream out(path+".tmp",std::ios::trunc);
-            out<<"tick\t"<<now<<"\nready\t"<<(Loader::Verify()&&!faulted.load()?1:0)<<"\nloading\t"<<(loading?1:0)<<"\nqueued\t"<<queue.size()<<"\n"
-               <<"diag\t"<<Diag::Line()<<"\n";
-        }
-        std::error_code ec;
-        std::filesystem::rename(path+".tmp",path,ec);
+        Files::Sample(now,"ready\t"+std::to_string(Loader::Verify()&&!faulted.load()?1:0)+"\nloading\t"+std::to_string(loading?1:0)
+                          +"\nqueued\t"+std::to_string(queue.size())+"\n",Diag::Line());
     }
     // The actor a camera update belongs to: the camera modifier's owner (the player's camera manager), or the object
     // itself if it is an actor. Steam 1.005 with no other mods (2026-11-23): no Blueprint actor ticks at all, so 1.3.0
@@ -311,6 +415,7 @@ namespace
             const ULONGLONG now=GetTickCount64();
             const bool verified=Loader::Verify() && !faulted.load();
             const bool loading=verified && Loader::Busy();
+            if(Files::intakeOpen.load(std::memory_order_relaxed)!=verified) Files::intakeOpen.store(verified,std::memory_order_release);
             Diag::Waiting(now,queue.empty(),queue.empty()?0:now-queue.front().at,queue.size());
             Beat(now,loading);
             if(verified){
@@ -391,10 +496,13 @@ namespace
         SimulatorStagesHelper()
         {
             ModName = STR("Simulator Stages level helper");
-            ModVersion = STR("1.3.1");
+            ModVersion = STR("1.3.2");
             ModDescription = STR("Loads a stage's levels at the combat simulator's position for the Simulator Stages mod");
             ModAuthors = STR("CaitGPT");
         }
+        // UE4SS's uninstall_mod: end Files' thread (writing any acks still queued) before the DLL can go. A process
+        // exit never gets here; Windows ends the thread.
+        ~SimulatorStagesHelper() override { Files::Stop(); }
         void on_unreal_init() override
         {
             std::error_code ec;
@@ -402,7 +510,8 @@ namespace
             std::filesystem::remove(Shared("stages-ack.txt"),ec);
             std::filesystem::remove(Shared("stages-helper.txt"),ec);
             std::filesystem::remove(Shared("stages-helper-trace.txt"),ec);
-            Trace("start: helper 1.3.1");
+            Trace("start: helper 1.3.2");
+            Files::Start();
             SafePoint::Init();
             Trace("start: names found, ReceiveTick "+std::to_string(SafePoint::receiveTick)+", BlueprintModifyCamera "
                   +std::to_string(SafePoint::modifyCamera));

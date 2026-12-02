@@ -36,7 +36,9 @@ local function fake(options)
     function g.flag(name) return options.flags == nil or options.flags[name] == true end
     function g.progress() return 15000 end
     function g.cleared() return options.cleared ~= false end
-    function g.can_stream() return options.helper ~= false end
+    -- quiet = the helper is ready but its heartbeat has paused (course list, just after a give-up)
+    function g.can_stream() return options.helper ~= false and not options.quiet end
+    function g.helper_usable() return options.helper ~= false end
     function g.text() return nil end
     function g.in_simulator() return g.inside end
     function g.vr_volumes(label) eq(label, "COMMON_VR", "label asked"); return g.volumes end
@@ -244,6 +246,16 @@ course, options = session.course_selected(MU, defaults)
 eq(#options, 0, "no helper: no picker")
 stage, why = session.course_confirmed(0, defaults)
 eq(stage, nil, "no helper: simulator stage"); eq(why, "gi_nattak: needs the level helper", "no helper reason")
+
+-- A quiet helper (ready, heartbeat paused for longer than can_stream allows) still takes a stage: on the course list
+-- and just after a give-up, F7 offered only the simulator's own stage and Yes used it (2026-12-01).
+game = fake({ quiet = true })
+session = new(game, { COL30_GRASA_03_Free_vr = "gi_nattak" })
+course, options = session.course_selected(MU, defaults)
+eq(#options > 1, true, "quiet helper: the picker still offers stages")
+stage = session.course_confirmed(0, defaults)
+eq(stage and stage.id, "gi_nattak", "quiet helper: the remembered stage is used")
+eq(#game.requested > 0, true, "quiet helper: its levels are asked for")
 
 -- Locked stages are not offered, and a remembered locked stage is not used
 game = fake({ cleared = false, flags = { stfWorldReport_Finish_NIBLA_025 = true } })
