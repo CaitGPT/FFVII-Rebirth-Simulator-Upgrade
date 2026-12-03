@@ -161,7 +161,7 @@ local function write_json(snapshot)
     for kind, k in pairs(snapshot.kinds) do
         local sources = {}
         for name, amount in pairs(k.by_source or {}) do
-            sources[#sources + 1] = string.format('"%s":%s', (name:gsub('[%c"\\]', "")), json_number(amount))
+            sources[#sources + 1] = string.format('"%s":%s', (name:gsub('[%z\1-\31\127"\\]', "")), json_number(amount))
         end
         table.sort(sources)
         parts[#parts + 1] = string.format('"%s":{"average":%s,"recent":%s,"total":%s,"biggest":%s,"by_source":{%s}}',

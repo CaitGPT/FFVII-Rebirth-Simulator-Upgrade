@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.3 (2026-12-03)
+
+Bug fixes for non-English game text, found with Japanese.
+
+- **Custom Training's menu with Japanese text** (player report): choosing a category such as Summons and others could
+  open nothing and leave the game paused, with F7 dead until the game was restarted. The menu cut long opponent names
+  to fit a row byte by byte, which could split a character, and the game can't show such text. Names are now cut at
+  whole characters, and full-width characters count double for the row's width. If it happens on 1.0.2, pause and
+  choose Resume to get control back.
+- **The meters panel with Japanese text**: the panel's subtitle dropped some characters from opponent names (ネ and ロ,
+  for example) and could cut a long setup inside a character. Text patterns that Windows applies to parts of such
+  characters caused both; names are now matched by their exact bytes.
+
+English text is unchanged.
+
 ## 1.0.2 (2026-12-02)
 
 - **The stage key right after a give-up**: F7 pressed while the course list was coming back offered no stages. The

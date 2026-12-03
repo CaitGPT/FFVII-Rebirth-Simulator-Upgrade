@@ -46,9 +46,11 @@ function M.format_time(seconds)
 end
 
 -- Text as UTF-8 (opponent names come in the game's language): control characters out, and bytes that aren't UTF-8
--- dropped, so the text can be measured and cut by characters.
+-- dropped, so the text can be measured and cut by characters. Patterns on such text name their bytes and never use
+-- %c, %s, %S, %d, %p, %a or %w: under a Windows code page those classes also match bytes inside multi-byte characters
+-- (%c the 0x8D of ネ, %s the 0xA0 of ム, %d the 0xB3 of ン), and a strip or cut there breaks the character.
 local function clean(text)
-    text = tostring(text or ""):gsub("%c", "")
+    text = tostring(text or ""):gsub("[%z\1-\31\127]", "")
     if utf8.len(text) then return text end
     local good = {}
     local i = 1
@@ -80,7 +82,7 @@ function M.cut(text, room)
         if w + cw > room - 3 then break end
         w, last = w + cw, utf8.offset(text, 2, p) - 1
     end
-    return (text:sub(1, last):gsub("[%s,]+$", "")) .. "..."
+    return (text:sub(1, last):gsub("[ \t,]+$", "")) .. "..."
 end
 
 -- "Bomb ×3, Passive", "Tonberry King, Mindflayer, Bomb, Aggressive", "Brutal: … · Round 1, Healing": Custom Training's
@@ -97,7 +99,7 @@ function M.subtitle(course)
     end
     if name == "" then return "Custom Training" .. tail end
     -- A round keeps its number ("… · Round 1", Custom Training's words): the course name is what gets cut.
-    local head, round = name:match("^(.-)(%s*\194\183%s*%S+%s+%d+)$")
+    local head, round = name:match("^(.-)([ \t]*\194\183[ \t]*[^ \t]+[ \t]+[0-9]+)$")
     if head and head ~= "" then tail = round .. tail; name = head end
     return M.cut(name, M.MAX_SUBTITLE - M.text_width(tail)) .. tail
 end

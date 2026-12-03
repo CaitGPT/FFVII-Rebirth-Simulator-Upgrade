@@ -51,13 +51,46 @@ local function split(list, size)
 end
 M.split = split
 
+-- Names come in the game's language, so patterns on them name their bytes (ASCII spaces, [0-9]) and never use %s, %S,
+-- %d, %c, %p, %a or %w: under a Windows code page %s also matches byte 0xA0, the last byte of katakana such as ム
+-- (U+30E0), %d the 0xB3 of ン, and a cut there breaks the character.
+-- Text width in Latin characters: names come in the game's language, and a CJK or other full-width character takes
+-- two (as in meters_view). Text that isn't UTF-8 counts by bytes.
+local function wide(cp) return cp >= 0x1100 and (cp <= 0x115F or (cp >= 0x2E80 and cp <= 0xA4CF)
+    or (cp >= 0xAC00 and cp <= 0xD7A3) or (cp >= 0xF900 and cp <= 0xFAFF) or (cp >= 0xFE30 and cp <= 0xFE4F)
+    or (cp >= 0xFF00 and cp <= 0xFF60) or (cp >= 0xFFE0 and cp <= 0xFFE6)) end
+local function width(text)
+    if not utf8.len(text) then return #text end
+    local w = 0
+    for _, cp in utf8.codes(text) do w = w + (wide(cp) and 2 or 1) end
+    return w
+end
+M.width = width
+
+-- The longest start of text, whole characters only, at most room wide. A cut inside a UTF-8 character makes text the
+-- game can't take: UE4SS 3.0.1 throws converting it, past every pcall (player report 2026-12-03, Japanese names).
+local function head_of(text, room)
+    if not utf8.len(text) then return text:sub(1, room) end
+    local w, last = 0, 0
+    for p, cp in utf8.codes(text) do
+        local cw = wide(cp) and 2 or 1
+        if w + cw > room then break end
+        w, last = w + cw, utf8.offset(text, 2, p) - 1
+    end
+    return text:sub(1, last)
+end
+M.head_of = head_of
+
+-- The first character (all its bytes), or "".
+local function first_char(text) return text:match("^[%z\1-\127\194-\244][\128-\191]*") or "" end
+
 local function short(name, max)
-    if #name <= max then return name end
-    local cut = name:sub(1, max - 3)
+    if width(name) <= max then return name end
+    local cut = head_of(name, max - 3)
     -- At a word's end when that keeps most of it ("Elite Grenadier..." rather than "Elite Grenadier (Ju...").
-    local words = cut:match("^(.*%S)%s+%S*$")
-    if words and #words >= max // 2 then cut = words end
-    return (cut:gsub("[%s%(%-,:]+$", "")) .. "..."
+    local words = cut:match("^(.*[^ \t])[ \t]+[^ \t]*$")
+    if words and width(words) >= max // 2 then cut = words end
+    return (cut:gsub("[ \t%(%-,:]+$", "")) .. "..."
 end
 M.short = short
 
@@ -65,10 +98,11 @@ M.short = short
 -- least half the room.
 local function range_label(first, last)
     local room = M.ROW_CHARS - 5
-    if #first + #last <= room then return first .. "  -  " .. last end
+    local wf, wl = width(first), width(last)
+    if wf + wl <= room then return first .. "  -  " .. last end
     local half = room // 2
-    local a = #first <= half and #first or math.max(half, room - math.min(#last, room - half))
-    return short(first, a) .. "  -  " .. short(last, room - #short(first, a))
+    local a = wf <= half and wf or math.max(half, room - math.min(wl, room - half))
+    return short(first, a) .. "  -  " .. short(last, room - width(short(first, a)))
 end
 M.range_label = range_label
 
@@ -80,10 +114,10 @@ local function round_enemies(r)
     if type(r.enemies) == "table" then return r.enemies end
     local out = {}
     if type(r.enemies) == "string" then
-        for piece in (r.enemies .. ","):gmatch("%s*(.-)%s*,") do
+        for piece in (r.enemies .. ","):gmatch("[ \t]*(.-)[ \t]*,") do
             if piece ~= "" then
-                local name, n = piece:match("^(.-)%s*" .. TIMES .. "%s*(%d+)$")
-                if not name then name, n = piece:match("^(.-)%s+x%s*(%d+)$") end
+                local name, n = piece:match("^(.-)[ \t]*" .. TIMES .. "[ \t]*([0-9]+)$")
+                if not name then name, n = piece:match("^(.-)[ \t]+x[ \t]*([0-9]+)$") end
                 out[#out + 1] = { name = name or piece, count = tonumber(n) or 1 }
             end
         end
@@ -112,33 +146,33 @@ local function round_label(r, max)
         return head .. ": " .. table.concat(shown, ", ") .. (more > 0 and (" +" .. more) or "")
     end
     local all = text(#parts, 0)
-    if #all <= max then return all end
+    if width(all) <= max then return all end
     -- Three or more kinds: at least two whole names and "+N" ("Savage Grandhorn, Grandhorn +1" rather than "Savage...,
     -- Grandhorn, Grandhorn..."). Two kinds: both, the longest cut down to NAME_MIN if that's all it takes (the counts stay).
     if #parts >= 3 then
         for k = #parts - 1, 2, -1 do
             local t = text(k, #parts - k)
-            if #t <= max then return t end
+            if width(t) <= max then return t end
         end
     end
     local cut = {}
     for i, p in ipairs(parts) do cut[i] = p end
     for _ = 1, #parts do
         local longest = 1
-        for i, p in ipairs(cut) do if #p > #cut[longest] then longest = i end end
-        local over = #(head .. ": " .. table.concat(cut, ", ")) - max
+        for i, p in ipairs(cut) do if width(p) > width(cut[longest]) then longest = i end end
+        local over = width(head .. ": " .. table.concat(cut, ", ")) - max
         if over <= 0 then return head .. ": " .. table.concat(cut, ", ") end
-        if #cut[longest] <= M.NAME_MIN then break end
-        cut[longest] = short(cut[longest], math.max(M.NAME_MIN, #cut[longest] - over))
+        if width(cut[longest]) <= M.NAME_MIN then break end
+        cut[longest] = short(cut[longest], math.max(M.NAME_MIN, width(cut[longest]) - over))
     end
-    if #(head .. ": " .. table.concat(cut, ", ")) <= max then return head .. ": " .. table.concat(cut, ", ") end
+    if width(head .. ": " .. table.concat(cut, ", ")) <= max then return head .. ": " .. table.concat(cut, ", ") end
     -- Fewer names, whole, and "+N" for the rest; at least the first, cut to fit.
     for k = #parts - 1, 1, -1 do
         local t = text(k, #parts - k)
-        if #t <= max then return t end
+        if width(t) <= max then return t end
     end
     local tail = " +" .. (#parts - 1)
-    return head .. ": " .. short(parts[1], math.max(4, max - #head - 2 - #tail)) .. tail
+    return head .. ": " .. short(parts[1], math.max(4, max - width(head) - 2 - #tail)) .. tail
 end
 M.round_label = round_label
 
@@ -148,7 +182,7 @@ M.round_label = round_label
 -- is short; the courses window shows the whole name.
 local function words_of(s)
     local t = {}
-    for w in s:gmatch("%S+") do t[#t + 1] = w end
+    for w in s:gmatch("[^ \t]+") do t[#t + 1] = w end
     return t
 end
 function M.course_short(name, others)
@@ -162,9 +196,9 @@ function M.course_short(name, others)
     end
     local ws, out = words_of(name), {}
     for i, w in ipairs(ws) do
-        if not common[w] or (ws[i + 1] and ws[i + 1]:match("^%d")) then out[#out + 1] = w end
+        if not common[w] or (ws[i + 1] and ws[i + 1]:match("^[0-9]")) then out[#out + 1] = w end
     end
-    local s = table.concat(out, " "):gsub("[:%s]+$", "")
+    local s = table.concat(out, " "):gsub("[: \t]+$", "")
     return s ~= "" and s or name
 end
 
@@ -220,8 +254,8 @@ function M:build_sections()
         for _, part in ipairs(parts) do
             local label = k.name
             if #parts > 1 then
-                local first = self.lists.opponents[part[1]].name:sub(1, 1):upper()
-                local last = self.lists.opponents[part[#part]].name:sub(1, 1):upper()
+                local first = first_char(self.lists.opponents[part[1]].name):upper()
+                local last = first_char(self.lists.opponents[part[#part]].name):upper()
                 label = k.name .. " (" .. first .. (first ~= last and ("-" .. last) or "") .. ")"
             end
             self.sections[#self.sections + 1] = { label = label, members = part }
