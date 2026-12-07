@@ -5,9 +5,8 @@
 Junon Colosseum's helper (experiments/junon-foyer/native/src/main.cpp) took a lot of live testing to make safe: this
 game calls ProcessEvent from worker threads, and a level load from one of them crashes the async loader. Rather than
 rewrite that, this script copies four sections of it unchanged (the game-thread check, the code-byte checks, the
-loader-idle check and the safe-point gate), and wraps them with this mod's own small request loop (helper_glue.cpp).
-find_addresses.hpp started as a copy of Junon's and is now kept here (see the note at its end). Both repositories are
-ours.
+loader-idle check and the safe-point gate) and its loader search (loader_sites.hpp), and wraps them with this mod's own
+small request loop (helper_glue.cpp). Both repositories are ours.
 
 Re-run it when Junon's helper gains a fix in one of those sections; the line anchors below are checked, so a moved
 section stops the script instead of copying the wrong lines.
@@ -33,16 +32,19 @@ def take(start, end):
 
 includes_start, includes_end = section("#include <Mod/CppUserModBase.hpp>", "RC_UE_API auto RegisterProcessEventPreCallback")
 includes = take(includes_start, includes_end + 1)  # through the namespace's closing brace
+# Junon's arena search and its old pattern helpers are not used here; the loader search is (copied below).
+for line in ('#include "arena_sites.hpp"', '#include "find_addresses.hpp"', '#include "infusion_sites.hpp"'):
+    includes = includes.replace(line + chr(10), "")
+assert '#include "loader_sites.hpp"' in includes, "Junon's helper no longer includes loader_sites.hpp"
 assert lines[includes_end + 1].strip() == "}", "callback declaration moved"
 
 mod_dir_start, _ = section("std::filesystem::path ModDir()", "std::string Dev(const char* name)")
 _, dev_end = section("std::string Dev(const char* name)", "bool DevFlag(const char* name)")
 paths = take(mod_dir_start, dev_end - 1)
 
-thread_start, _ = section("struct LoaderTlsBuild {", "constexpr LoaderTlsBuild LoaderTlsBuilds[]")
 on_thread, _ = section("bool OnGameThread()", "return TlsGetValue(index)!=nullptr;")
 _, thread_end = section("return TlsGetValue(index)!=nullptr;", "}", on_thread)
-thread = take(thread_start, thread_end)
+thread = take(on_thread, thread_end)
 
 code_start, code_end = section("namespace Code", "bool CallsTo(uintptr_t va,uintptr_t target)")
 code = take(code_start, code_end + 1)
@@ -90,6 +92,6 @@ out = "\n".join([
 ])
 target = ROOT / "native" / "src" / "main.cpp"
 target.write_text(out, encoding="utf-8", newline="\n")
-# find_addresses.hpp was copied from Junon too until 2026-11-19; it now has this mod's guarded QwordsEqual (for
-# Proton), so it is kept here and not overwritten.
+# The loader search the copied sections use, the same file as Junon's (no address table: found by name on any build).
+(ROOT / "native" / "src" / "loader_sites.hpp").write_bytes((source_dir / "loader_sites.hpp").read_bytes())
 print(f"wrote {target.relative_to(ROOT)} ({len(out.splitlines())} lines)")

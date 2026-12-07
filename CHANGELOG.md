@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.5 (2026-12-07)
+
+- **Any game build:** the stages helper finds the game's package loader by name and code shape at start-up, from the
+  address map library 2.0, instead of from a table of addresses for two builds. It is checked offline on the six Steam
+  builds and Epic 1.005, and tested in the game on Epic and Steam 1.005.
+
 ## 1.0.4 (2026-12-07)
 
 Fixes from a player's reports on 1.0.3.

@@ -17,7 +17,7 @@
 #include <Unreal/Property/FStrProperty.hpp>
 #include <Unreal/Property/FStructProperty.hpp>
 #include <DynamicOutput/Output.hpp>
-#include "find_addresses.hpp"
+#include "loader_sites.hpp"
 #include <windows.h>
 #include <tlhelp32.h>
 #include <chrono>
@@ -211,63 +211,21 @@ namespace
     }
     std::string Shared(const char* name) { return (ModDir()/name).string(); }
     // ---- from Junon Colosseum: is this the game thread? ----
-    struct LoaderTlsBuild { const char* name; uintptr_t flushLoading; uintptr_t slot; };
-    constexpr LoaderTlsBuild LoaderTlsBuilds[]={
-        {"steam-2025-01",0x872a58,0x870e42c},   // ff7rebirth_.exe sha256 37D952FA...
-        {"epic-1.005",0x795590,0x8640bbc},      // 1.005_2026_0528_2133, sha256 73D13281... (derived offline 2026-11-13)
-    };
-    // Plain function (no C++ objects) so __try may guard the code read.
-    bool ReadsLoaderSlot(const uint8_t* fn,const uint8_t* want)
-    {
-        __try {
-            if(fn[0xac]!=0x8B || fn[0xad]!=0x0D) return false;
-            int32_t disp; std::memcpy(&disp,fn+0xae,4);
-            return fn+0xac+6+disp==want;
-        } __except(1) { return false; }
-    }
-    // The game build this executable is (index into LoaderTlsBuilds), or -1. Every
-    // per-build address table below is indexed by it; each feature still checks its
-    // own code bytes before use.
-    enum GameBuildId { SteamJan2025=0, Epic1005=1 };
-    int GameBuild()
-    {
-        static const int build=[]{
-            const auto base=reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr));
-            for(int i=0;i<int(std::size(LoaderTlsBuilds));++i)
-                if(ReadsLoaderSlot(base+LoaderTlsBuilds[i].flushLoading,base+LoaderTlsBuilds[i].slot)){
-                    std::ofstream(Dev("stages-helper-events.log"),std::ios::app)<<"game_thread_guard_ready "<<LoaderTlsBuilds[i].name<<"\n";
-                    Say(std::string("game version recognised as ")+LoaderTlsBuilds[i].name+"; streamed stages are available");
-                    return i;
-                }
-            std::ofstream(Dev("stages-helper-events.log"),std::ios::app)<<"game_thread_guard_unverified_unknown_build helper_engine_work_off\n";
-            return -1;
-        }();
-        return build;
-    }
-    // The TLS slot the async loader keeps only on the game thread. A build in the
-    // table gives it directly; any other build has to be found, which is what lets
-    // this work on a copy of the game we have never measured. Either way the slot
-    // is accepted only if FlushLoading's own code reads it.
     bool OnGameThread()
     {
         static const DWORD* slot=[]()->const DWORD*{
-            const auto* base=reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr));
-            const int build=GameBuild();
-            if(build>=0) return reinterpret_cast<const DWORD*>(base+LoaderTlsBuilds[build].slot);
-            const uintptr_t flush=Find::UniqueInText(
-                "48 89 5C 24 08 48 89 6C 24 10 56 57 41 56 B8 40 00 00 00 E8 ?? ?? ?? ?? 48 2B E0 C5 F8 29 74 24 30 8B FA");
-            const uintptr_t found=flush?Find::FunctionOf(flush):0;
-            if(found && ReadsLoaderSlot(base+found,base+Find::Rip(found+0xac,2,6)))
-            {
-                const uintptr_t derived=Find::Rip(found+0xac,2,6);
-                Say("game version not in the table; found the loader's thread slot by pattern instead");
-                return reinterpret_cast<const DWORD*>(base+derived);
+            loader_sites::Sites found;
+            std::string why;
+            if(loader_sites::FindThreadSlot(found,why)){
+                std::ofstream(Dev("stages-helper-events.log"),std::ios::app)<<"game_thread_guard_ready\n";
+                Say("found the game's loader thread slot by name; streamed stages are available");
+                return reinterpret_cast<const DWORD*>(found.threadSlot);
             }
+            std::ofstream(Dev("stages-helper-events.log"),std::ios::app)<<"game_thread_guard_unverified helper_engine_work_off\n";
             Fault("SS-BUILD",
-                  "this game version is not one the mod knows, and the part of the game it needs "
-                  "could not be found in it either.",
-                  L"Simulator Stages does not recognise this version of FINAL FANTASY VII REBIRTH, and "
-                  L"could not find the part of the game it needs by searching either.");
+                  "the part of the game the mod needs could not be found in this game version ("+why+").",
+                  L"Simulator Stages could not find the part of FINAL FANTASY VII REBIRTH it needs in this "
+                  L"version of the game.");
             return nullptr;
         }();
         if(!slot) return false;
@@ -314,70 +272,35 @@ namespace
     // ---- from Junon Colosseum: is the package loader busy? ----
     namespace Loader
     {
-        // Per game build (GameBuildId). Epic 1.005 found offline 2026-11-13: same code bytes, Creator's
-        // instructions at the same offsets, slot 17 of the moved vtable pointing at the moved function.
-        struct Addresses { uintptr_t global, vtable, isLoadingPackages, creator; };
-        constexpr Addresses Builds[]={
-            {0x149145d30,0x145de95e0,0x140872dec,0x14467796c},   // steam-2025-01
-            {0x14907beb0,0x145d23438,0x1407956f8,0x1444d3d98},   // epic-1.005
-        };
-        uintptr_t Global=0, Vtable=0, IsLoadingPackages=0, Creator=0;
-        constexpr int Slot=17;
+        // Found by name on any build (loader_sites.hpp); absolute addresses in this process.
+        uintptr_t Global=0, Vtable=0, IsLoadingPackages=0;
         int state=0;   // 0 unchecked, 1 verified, -1 unverified
-        // The same four addresses, found rather than looked up, for a build the table
-        // does not have. Everything here is checked again by Verify() before use.
-        void Discover()
-        {
-            const uintptr_t isLoading=Find::UniqueInText(
-                "33 D2 33 C0 F0 0F B1 91 08 02 00 00 75 0C 33 C0 F0 0F B1 91 0C 02 00 00 74 02 B2 01 8A C2 C3");
-            const uintptr_t creatorHit=Find::UniqueInText(
-                "40 53 B8 20 00 00 00 E8 ?? ?? ?? ?? 48 2B E0 48 83 3D ?? ?? ?? ?? 00 74 ?? E8 ?? ?? ?? ?? 48 8B C8");
-            const uintptr_t creator=creatorHit?Find::FunctionOf(creatorHit):0;
-            if(!isLoading || !creator) return;
-            // GPackageLoader is whatever the creator loads from and stores back to.
-            const uintptr_t loads=Find::Rip(creator+0x55,3,7), stores=Find::Rip(creator+0x67,3,7);
-            if(loads!=stores) return;
-            // The vtable is wherever slot 17 holds IsLoadingPackages. In a loaded image
-            // that entry holds the address the loader relocated it to, not the one in
-            // the file, so it has to be looked for at this run's own base.
-            const auto slots=Find::QwordsEqual(uint64_t(reinterpret_cast<uintptr_t>(Find::Base()))+isLoading);
-            if(slots.size()!=1 || slots[0]<uintptr_t(Slot)*8) return;
-            IsLoadingPackages=Code::ImageBase+isLoading;
-            Creator=Code::ImageBase+creator;
-            Global=Code::ImageBase+loads;
-            Vtable=Code::ImageBase+slots[0]-uintptr_t(Slot)*8;
-            Say("found the package loader by pattern, for a game version not in the table");
-        }
         bool Verify()
         {
             if(state) return state==1;
-            uint64_t slot=0;
-            const int build=GameBuild();
-            if(build>=0){ Global=Builds[build].global; Vtable=Builds[build].vtable; IsLoadingPackages=Builds[build].isLoadingPackages; Creator=Builds[build].creator; }
-            else Discover();
-            const bool ok=(Global&&Vtable&&IsLoadingPackages&&Creator)
-                && Code::Matches(IsLoadingPackages,"33 D2 33 C0 F0 0F B1 91 08 02 00 00 75 0C 33 C0 F0 0F B1 91 0C 02 00 00 74 02 B2 01 8A C2 C3")
-                && Code::RipTargets(Creator+0x55,"48 8B 0D",7,Global)    // mov rcx,[GPackageLoader]
-                && Code::RipTargets(Creator+0x67,"48 89 15",7,Global)    // mov [GPackageLoader],rdx
-                && Code::Qword(Code::At(Vtable+Slot*8),slot) && slot==Code::At(IsLoadingPackages);
+            loader_sites::Sites found;
+            std::string why;
+            const bool ok=loader_sites::Find(found,why);
+            if(ok){ Global=found.global; Vtable=found.vtable; IsLoadingPackages=found.isLoadingPackages; }
             state=ok?1:-1;
-            std::ofstream(Dev("stages-helper-events.log"),std::ios::app)<<(ok?"loader_check_ready\n":"loader_check_unverified_unknown_build\n");
-            if(!ok) Fault("SS-LOADER",
-                          "the game's package loader is not where this version of the mod expects it.",
-                          L"Simulator Stages recognised this version of FINAL FANTASY VII REBIRTH, but the "
-                          L"part of the game it waits on while levels load is not what it expected.");
+            std::ofstream(Dev("stages-helper-events.log"),std::ios::app)<<(ok?"loader_check_ready\n":"loader_check_not_found\n");
+            if(ok) Say("found the package loader: "+loader_sites::Describe(found));
+            else Fault("SS-LOADER",
+                       "the game's package loader was not found ("+why+").",
+                       L"Simulator Stages could not find the part of FINAL FANTASY VII REBIRTH it waits on while "
+                       L"levels load.");
             return ok;
         }
         // The loader's interface object, once its vtable is the verified one; else 0.
         uintptr_t Object()
         {
             uint64_t p=0, vtable=0;
-            if(!Verify() || !Code::Qword(Code::At(Global),p) || !p || !Code::Qword(p,vtable) || vtable!=Code::At(Vtable)) return 0;
+            if(!Verify() || !Code::Qword(Global,p) || !p || !Code::Qword(p,vtable) || vtable!=Vtable) return 0;
             return uintptr_t(p);
         }
         bool CallBusy(uintptr_t p,bool& out)
         {
-            __try { out=reinterpret_cast<bool(__fastcall*)(void*)>(Code::At(IsLoadingPackages))(reinterpret_cast<void*>(p)); return true; }
+            __try { out=reinterpret_cast<bool(__fastcall*)(void*)>(IsLoadingPackages)(reinterpret_cast<void*>(p)); return true; }
             __except(1) { return false; }
         }
         // True while packages are queued or in flight; false when idle or unverified.

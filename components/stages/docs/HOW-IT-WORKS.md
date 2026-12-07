@@ -241,8 +241,9 @@ folder:
 
 The helper serves one request per frame from a game-thread safe point, loads only while the package loader is idle
 (or after 8 s), and unloads with `SetIsRequestingUnloadAndRemoval`. Its game-thread check, code-byte checks and
-loader-idle check are copied from our Junon Colosseum helper by `tools/make_helper_source.py`; they know two game
-builds (the January 2025 Steam build and 1.005 on the Epic Games Store) and switch the helper off on any other.
+loader-idle check are copied from our Junon Colosseum helper by `tools/make_helper_source.py`; since 1.0.5 they find
+the game's code by name on any build (`src/loader_sites.hpp`, through the address map library) and switch the helper
+off only if something is missing.
 
 ## Courses
 

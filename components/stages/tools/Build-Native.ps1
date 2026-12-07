@@ -4,7 +4,10 @@ param(
     # Ue4ssImportLib, the same keys Junon Colosseum's build uses (its build-config.local.json works as it is).
     [Parameter(Mandatory)][string]$ConfigPath,
     # Path to a FFVII-Rebirth-Junon-Colosseum checkout, to regenerate native/src/main.cpp from its helper first.
-    [string]$JunonCheckout=''
+    [string]$JunonCheckout='',
+    # Build and run only the offline loader search test on these game exes (ff7rebirth_.exe, any build), read from
+    # disk; no UE4SS needed.
+    [string[]]$TestGameExe=@()
 )
 # Builds the level helper (Release\main.dll) from native/. An install puts it at
 # End\Binaries\Win64\ue4ss\Mods\SimulatorStages\dlls\main.dll. It is tied to UE4SS 3.0.1, like Junon Colosseum's.
@@ -22,6 +25,15 @@ function Setting([string]$key) {
     throw "$key is missing from $ConfigPath"
 }
 $cmakeExe=Setting 'CMake'
+if($TestGameExe.Count){
+    & $cmakeExe -S (Join-Path $root 'native') -B $BuildDirectory -G 'Visual Studio 17 2022' -A x64 -DSS_SITES_TESTS_ONLY=ON
+    if($LASTEXITCODE -ne 0){throw 'Configure failed'}
+    & $cmakeExe --build $BuildDirectory --config Release
+    if($LASTEXITCODE -ne 0){throw 'Compilation failed'}
+    & (Join-Path $BuildDirectory 'Release\loader_sites_test.exe') @TestGameExe
+    if($LASTEXITCODE -ne 0){throw 'The loader search failed on at least one exe'}
+    return
+}
 & $cmakeExe -S (Join-Path $root 'native') -B $BuildDirectory -G 'Visual Studio 17 2022' -A x64 `
     "-DUE4SS_SOURCE=$(Setting 'Ue4ssSource')" `
     "-DUEPSEUDO_SOURCE=$(Setting 'UEPseudoSource')" `
