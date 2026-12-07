@@ -67,7 +67,7 @@ Nothing is written to your save.
 
 ## Requirements
 
-- FINAL FANTASY VII REBIRTH for PC, game version **1.005**. We test on the Epic Games Store version; the release build was also checked on Steam.
+- FINAL FANTASY VII REBIRTH for PC. Tested on game version 1.005 (Epic Games Store and Steam). The native helper finds its game code on every build, so older versions should work, but we haven't tested them.
 - [RE-UE4SS FF7R](https://www.nexusmods.com/finalfantasy7rebirth/mods/267) (UE4SS 3.0.1) with a fix for game version
   1.005. We tested with our [UE4SS 1.005 Fix](https://www.nexusmods.com/finalfantasy7rebirth/mods/2521).
 - The mod includes two small native helpers built for that UE4SS: the stage loader from Simulator Stages, and one for
