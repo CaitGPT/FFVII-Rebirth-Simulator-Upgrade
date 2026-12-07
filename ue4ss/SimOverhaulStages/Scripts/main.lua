@@ -13,12 +13,17 @@ local catalogue = require("stages.data")
 local game = require("stages.game")
 local session_module = require("stages.session")
 
+-- A development install carries dev.txt in the mod folder; only then is a log file kept. Looked for once, at load:
+-- log lines come from the game thread during a stage's load, and each look was a file open there.
+local DEV_LOG = false
+do
+    local marker = io.open(MOD_DIR .. "dev.txt", "rb")
+    if marker then marker:close(); DEV_LOG = true end
+end
+
 local function log(message)
     print("[SimulatorStages] " .. message .. "\n")
-    -- A development install carries dev.txt in the mod folder; only then is a log file kept.
-    local marker = io.open(MOD_DIR .. "dev.txt", "rb")
-    if not marker then return end
-    marker:close()
+    if not DEV_LOG then return end
     local out = io.open(LOG_PATH, "ab")
     if out then
         out:write(os.date("!%Y-%m-%dT%H:%M:%SZ") .. "\t" .. message .. "\n")
@@ -112,10 +117,17 @@ local function poll_picker()
 end
 
 -- The simulator's menu is UEndColosseumMenu; Training Dummy hooks the same events.
+local slow_left = 20 -- hooks over 8 ms, logged a few times
 local function hook_menu(event, callback)
     local ok, err = pcall(RegisterHook, "/Script/EndGame.EndColosseumMenu:" .. event, function(context)
+        local started = os.clock()
         local fine, problem = pcall(callback, context)
         if not fine then log(event .. "\terror\t" .. tostring(problem)) end
+        local ms = (os.clock() - started) * 1000
+        if ms > 8 and slow_left > 0 then
+            slow_left = slow_left - 1
+            log(string.format("slow_hook\t%s\t%.0f ms", event, ms))
+        end
     end)
     if not ok then log("menu hook unavailable: " .. event .. " (" .. tostring(err) .. ")") end
 end
@@ -152,7 +164,8 @@ hook_menu("OnYesButtonPressed", function(context)
     local settings = read_settings()
     local title = game.course_title(context) or last_title
     stages.menu_event(menu_state, "confirmed", title)
-    if title and not picker then session.course_selected(title, settings) end
+    -- Only the course: the picker's options (course_selected) would search the game for the simulator's volume.
+    if title and not picker then session.course_named(title) end
     local stage, why = session.course_confirmed(os.time(), settings)
     if not stage then log("course\tvanilla\t" .. tostring(why)) end
 end)

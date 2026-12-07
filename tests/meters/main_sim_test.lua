@@ -192,13 +192,16 @@ local ok, err = pcall(function()
     tick()
     assert(shown.tabs[2].current and shown.stats[2][2] == "0", "the 1% hold isn't damage taken")
 
-    -- F5 clears; F8 hides and the choice is saved.
+    -- F5 clears; F8 hides, for this game only: settings.txt is not written (1.0.3 saved it, and a hidden panel stayed
+    -- hidden in every later game).
     keys.F5()
     tick()
     assert(logged("meters cleared %(asked%)"))
+    local settings_before = get(MOD .. "settings.txt")
     keys.F8()
     tick()
-    assert(shown == nil and get(MOD .. "settings.txt"):find("meters_visible = off"), "hidden and saved")
+    assert(shown == nil, "hidden")
+    assert(get(MOD .. "settings.txt") == settings_before, "nothing saved")
     keys.F8()
     tick()
     assert(shown ~= nil, "shown again")

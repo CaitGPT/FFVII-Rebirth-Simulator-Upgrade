@@ -44,6 +44,7 @@ local function path_of(object)
 end
 
 -- The game's guide texts of this menu (one walk over the text blocks, ~0.1 s, once per menu).
+-- whole-game-search ok: once per menu, or once per 3 s while the menu has no guide texts yet (retry_at)
 local function find_sources(base)
     local wanted, found = {}, {}
     for i, spot in ipairs(SPOTS) do wanted[base .. spot.path] = i end

@@ -4,6 +4,7 @@ COL30_SUMMON_Phoenix_Free_vr	Summon Entity: Phoenix	1	terVR_COL30_SUMMON_Phoenix
 COL30_SUMMON_Alexander_Free_vr	Summon Entity: Alexander	1	terVR_COL30_SUMMON_Alexander_010	1	Alexander x1 (lv 50)	1	0:FA0052_03_Dummy_AlexanderPillar_00
 COL30_SUMMON_Kjata_Free_vr	Summon Entity: Kujata	1	terVR_COL30_SUMMON_Kjata_010	1	Kujata x1 (lv 50)	1	
 COL30_SUMMON_NeoBahamut_Free_vr	Summon Entity: Bahamut Arisen	1	terVR_COL30_SUMMON_NeoBahamut_010	1	Bahamut Arisen x1 (lv 50)	1	
+COL30_SUMMON_Odin_Free_vr	Summon Entity: Odin	1	terVR_COL30_SUMMON_Odin_010	1	Odin x1 (lv 50)	1	
 COL30_GRASA_01_Free_vr	Grasslands Battle Intel: Horror on the Range	2	terVR_COL30_GRASA_01_010	1	Toxirat x2 (lv 19), Elphadunk x2 (lv 19)	4	
 COL30_GRASA_01_Free_vr	Grasslands Battle Intel: Horror on the Range	2	terVR_COL30_GRASA_01_020	2	Orc x3 (lv 19)	3	
 COL30_GRASA_01_Free_vr	Grasslands Battle Intel: Horror on the Range	2	terVR_COL30_GRASA_01_030	3	Venorat x2 (lv 19), Enmidunk x2 (lv 19)	4	
@@ -141,6 +142,7 @@ COL30_EXTRA_03_Free_Col	Brutal Challenge: Unending Nightmare	5	terVR_COL30_EXTRA
 COL30_EXTRA_03_Free_Col	Brutal Challenge: Unending Nightmare	5	terVR_COL30_EXTRA_03_020	2	Gi Lancer x1 (lv 70), Gi Archer x1 (lv 70), Gi Sorcerer x1 (lv 70), Kelzmelzer x1 (lv 70)	4	7:EN2244_00_GiSpector_SpearEnd2_00 8:EN2244_00_GiSpector_WandEnd2_00 9:EN2244_00_GiSpector_BowEnd2_00 10:FA0052_07_Dummy_GiSpector_Spear_00 11:FA0052_07_Dummy_GiSpector_Wand_00 12:FA0052_07_Dummy_GiSpector_Bow_00
 COL30_EXTRA_03_Free_Col	Brutal Challenge: Unending Nightmare	5	terVR_COL30_EXTRA_03_030	3	Zemzelett x1 (lv 70), Griffon x1 (lv 70)	2	
 COL30_EXTRA_03_Free_Col	Brutal Challenge: Unending Nightmare	5	terVR_COL30_EXTRA_03_040	4	Threadspinner Chimera x1 (lv 70), Pyretail x2 (lv 70)	3	
+COL30_EXTRA_03_Free_Col	Brutal Challenge: Unending Nightmare	5	terVR_COL30_EXTRA_03_050	5	Devil Rider x1 (lv 70), 2-C SOLDIER Operator x1 (lv 70)	2	0:WE1209_00_DevilRide_Trap_00
 COL30_EXTRA_03_Free_Col	Brutal Challenge: Unending Nightmare	5	terVR_COL30_EXTRA_03_060	6	Whymzelett x1 (lv 70), Shirdal x1 (lv 70)	2	
 COL30_EXTRA_03_Free_Col	Brutal Challenge: Unending Nightmare	5	terVR_COL30_EXTRA_03_070	7	Valron x1 (lv 70), Cavestalker x1 (lv 70), Desert Sahagin x1 (lv 70), Chimera x1 (lv 70)	4	
 COL30_EXTRA_03_Free_Col	Brutal Challenge: Unending Nightmare	5	terVR_COL30_EXTRA_03_080	8	Enmidunk x1 (lv 70), Cockatrice x1 (lv 70), Death Claw x1 (lv 70)	3	
@@ -209,6 +211,7 @@ COL30_EXTRA_15_Free_Col	Legendary Bout: Bonds of Friendship	6	terVR_COL30_EXTRA_
 COL30_EXTRA_15_Free_Col	Legendary Bout: Bonds of Friendship	6	terVR_COL30_EXTRA_15_070	7	Alexander x1 (lv 70)	1	0:FA0052_03_Dummy_AlexanderPillar_00
 COL30_EXTRA_15_Free_Col	Legendary Bout: Bonds of Friendship	6	terVR_COL30_EXTRA_15_080	8	Mindflayer x1 (lv 70)	1	15:EN2216_00_Mindflayer_StandardEnd2_Avatar_00
 COL30_EXTRA_15_Free_Col	Legendary Bout: Bonds of Friendship	6	terVR_COL30_EXTRA_15_090	9	Bahamut Arisen x1 (lv 70)	1	
+COL30_EXTRA_15_Free_Col	Legendary Bout: Bonds of Friendship	6	terVR_COL30_EXTRA_15_100	10	Odin x1 (lv 70)	1	
 COL30_EXTRA_14_Free_Col	Legendary Bout: To Be a Hero	6	terVR_COL30_EXTRA_14_010	1	Titan x1 (lv 70)	1	
 COL30_EXTRA_14_Free_Col	Legendary Bout: To Be a Hero	6	terVR_COL30_EXTRA_14_020	2	Ogre Raider x1 (lv 70)	1	
 COL30_EXTRA_14_Free_Col	Legendary Bout: To Be a Hero	6	terVR_COL30_EXTRA_14_030	3	Phoenix x1 (lv 70)	1	0:FA0052_08_Dummy_Phoenix_00 1:EN2231_00_GrandHorn_Phoenix_00 2:EN2015_00_Bomb_Phoenix_00 3:EN2210_00_Flan_Phoenix_00 4:EN2211_00_Ogre_Phoenix_00 5:EN2201_00_Formula_Phoenix_00 6:EN2209_00_ArkDragon_Phoenix_00
@@ -218,6 +221,7 @@ COL30_EXTRA_14_Free_Col	Legendary Bout: To Be a Hero	6	terVR_COL30_EXTRA_14_060	
 COL30_EXTRA_14_Free_Col	Legendary Bout: To Be a Hero	6	terVR_COL30_EXTRA_14_070	7	Alexander x1 (lv 70)	1	0:FA0052_03_Dummy_AlexanderPillar_00
 COL30_EXTRA_14_Free_Col	Legendary Bout: To Be a Hero	6	terVR_COL30_EXTRA_14_080	8	King Zu x1 (lv 70)	1	
 COL30_EXTRA_14_Free_Col	Legendary Bout: To Be a Hero	6	terVR_COL30_EXTRA_14_090	9	Bahamut Arisen x1 (lv 70)	1	
+COL30_EXTRA_14_Free_Col	Legendary Bout: To Be a Hero	6	terVR_COL30_EXTRA_14_100	10	Odin x1 (lv 70)	1	
 COL30_NIBLS_01_Free_Colvr	Preliminary Trial: Aerial Specimens	8	terVR_COL30_NIBLS_01_010	1	Scrutineye x4 (lv 43)	4	
 COL30_NIBLS_02_Free_Colvr	Preliminary Trial: Ruthless Specimens	8	terVR_COL30_NIBLS_02_010	1	Amalgam x3 (lv 43), Adjudicator x1 (lv 43)	4	
 COL30_NIBLS_03_Free_Colvr	Preliminary Trial: Comparable Specimens	8	terVR_COL30_NIBLS_03_010	1	Necrotic Entity x2 (lv 44), Yin & Yang x1 (lv 44)	3	
@@ -228,18 +232,14 @@ COL30_NIBLS_07_Free_Colvr	Evaluation: Antinomic Traits	9	terVR_COL30_NIBLS_07_01
 COL30_NIBLS_08_Free_Colvr	Evaluation: Forsaken Specimens	9	terVR_COL30_NIBLS_08_010	1	Diabolic Variant x1 (lv 44)	1	0:EN2101_05_HereticRayleigh_Avatar_00 1:EN2101_05_HereticRayleigh_Avatar2_00
 
 left out	round	reason
-COL30_SUMMON_Odin_Free_vr	terVR_COL30_SUMMON_Odin_010	opening enemy left out: SU2010_00_Odin_Standard_00: never appeared in the sweep (Odin rides Sleipnir: Sleipnir is offered)
 COL30_CSMOA_05_Free_vr	terVR_COL30_COSMA_05_030	opening enemy left out: EN2003_04_PuzoCute_BloatfloatEnd2_00: not an opponent
 COL30_EXTRA_02_Free_Col	terVR_COL30_EXTRA_02_050	opening enemy left out: EN2003_04_PuzoCute_BloatfloatEnd2_00: not an opponent
-COL30_EXTRA_03_Free_Col	terVR_COL30_EXTRA_03_050	opening enemy left out: EN0008_02_Vice_VariationB_00: never appeared in the sweep (its SpikedBat template is the same enemy)
 COL30_EXTRA_04_Free_Col	terVR_COL30_EXTRA_04_090	opening enemy left out: EN2256_00_Adamantaimai_Moss_00: not an opponent
 COL30_EXTRA_06_Free_Col	terVR_COL30_EXTRA_06_010	its own battle scene (btsc_COMMON_DualSummonBtl)
 COL30_EXTRA_06_Free_Col	terVR_COL30_EXTRA_06_020	its own battle scene (btsc_COMMON_DualSummonBtl)
 COL30_EXTRA_06_Free_Col	terVR_COL30_EXTRA_06_030	its own battle scene (btsc_COMMON_DualSummonBtl)
 COL30_EXTRA_06_Free_Col	terVR_COL30_EXTRA_06_040	opening enemy left out: SU2061_00_GilgameshShield_Standard_00: not an opponent; SU2061_01_GilgameshShield_Dummy_00: not an opponent
 COL30_EXTRA_08_Free_Col	terVR_COL30_EXTRA_08_040	opening enemy left out: EN2256_00_Adamantaimai_Moss_00: not an opponent
-COL30_EXTRA_15_Free_Col	terVR_COL30_EXTRA_15_100	opening enemy left out: SU2010_00_Odin_Standard_00: never appeared in the sweep (Odin rides Sleipnir: Sleipnir is offered)
-COL30_EXTRA_14_Free_Col	terVR_COL30_EXTRA_14_100	opening enemy left out: SU2010_00_Odin_Standard_00: never appeared in the sweep (Odin rides Sleipnir: Sleipnir is offered)
 COL20_TutorialBtl_01_CloudBarret_Vr	terVR_COL20_TutorialBtl_01_010	Combat Training tutorial: a fixed party, and the round runs the tutorial's prompts
 COL20_TutorialBtl_01_CloudBarret_Vr	terVR_COL20_TutorialBtl_01_020	Combat Training tutorial: a fixed party, and the round runs the tutorial's prompts
 COL20_TutorialBtl_01_CloudBarret_Vr	terVR_COL20_TutorialBtl_01_030	Combat Training tutorial: a fixed party, and the round runs the tutorial's prompts

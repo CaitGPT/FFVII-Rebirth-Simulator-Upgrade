@@ -29,6 +29,7 @@ _G.CustomTrainingFindWaves = function() return "found" end
 local game = setmetatable({
     enemies = function() return {} end, lookup = function() return nil end, keys_down = function() return {} end,
     party = function() return {} end, in_battle = function() return true end, fname_index = function() return 1 end,
+    shown_damage_sources = function() return {} end, owned_damage_sources = function() return {} end,
 }, { __index = function() return function() end end })
 local settings = { opponent = catalogue.opponents[1].id, count = 1, group = "", mode = "opponents", round = "",
                    behaviour = "passive", difficulty = "normal" }
@@ -196,8 +197,8 @@ if s.room_m then
             end
         end
         assert(#mismatch == 0, #mismatch .. " mismatches, first: " .. tostring(mismatch[1]))
-        stage_report[#stage_report + 1] = string.format("%s %g m: %d groups (%d refused), %d of 227 rounds refused",
-            st.name, st.radius_m, pairs_checked, refused, round_refused)
+        stage_report[#stage_report + 1] = string.format("%s %g m: %d groups (%d refused), %d of %d rounds refused",
+            st.name, st.radius_m, pairs_checked, refused, round_refused, rounds)
     end
     s.stage_override = false
 end

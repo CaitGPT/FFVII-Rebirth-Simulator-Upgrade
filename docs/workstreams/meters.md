@@ -55,7 +55,7 @@ Battle Meters 1.1.0 (`FFVII-Rebirth-Battle-Meters`, `ue4ss/BattleMeters/Scripts`
 | Feature | TD | BM | Combined panel |
 | --- | --- | --- | --- |
 | Cycle meters | – (fixed per course) | Ctrl+Shift+D: DPS → HPS → DTPS → off | F9 (keyboard); pad: Custom Training's menu (LB+RB), METERS section |
-| Remember the chosen meter | – | ✓ `settings.txt` | the meter follows the behaviour at each start (owner); the hidden/shown choice is remembered |
+| Remember the chosen meter | – | ✓ `settings.txt` | the meter follows the behaviour at each start (owner); hidden lasts until the game closes (1.0.4) |
 | Clear stagger | F6 | – | F6; pad: Custom Training's menu |
 | Reset meters | F7 | – | F5 (F7 is Custom Training's); pad: Custom Training's menu |
 | Hide / show | F8 | "off" in the cycle | F8; pad: Custom Training's menu |
@@ -137,7 +137,7 @@ commands), plus the native helper `native/meters` built into `dlls/main.dll` of 
 | F9 | anywhere (does something only in a Custom Training course) | next meter: Damage → Tanking → Healing | meters (`meters_next_key`) |
 | F5 | same | clear the meters | meters (`meters_clear_key`) |
 | F6 | same | reset stagger: every staggered opponent (not Custom Training's anchor) | meters (`meters_stagger_key`) |
-| F8 | same | show / hide the panel (remembered) | meters (`meters_toggle_key`) |
+| F8 | same | show / hide the panel, until the game closes (1.0.4; 1.0.3 saved it) | meters (`meters_toggle_key`) |
 | Pad (and keyboard): LB+RB or F7, then Meter, Clear meter, Reset stagger | the integrated settings menu (`ui`) in a Custom Training fight | Meter: Damage / Tanking / Healing / Hidden (then Apply); Clear meter and Reset stagger act at once | `ui` (its chord and menu, through `meters_api`; the meters bind no pad button). Seen in game 2026-11-21 on the integrated build |
 | `meters-command.txt` (development) | – | `next`, `prev`, `meter=damage\|taken\|heal`, `clear`, `stagger`, `toggle`, `show`, `hide`, `sample <name>` | – |
 
@@ -216,7 +216,8 @@ own Lua mod, so nothing is counted twice (to check in the game).
 
 ## Settings (`settings.txt`, keys `meters_`)
 
-`x`, `y` (48, 48; unset, the panel is placed for you), `visible` (on), `next_key` (F9), `clear_key` (F5), `stagger_key` (F6), `toggle_key` (F8),
+`x`, `y` (48, 48; unset, the panel is placed for you), `start_hidden` (off; until 1.0.3 `visible`, saved by F8 and
+now ignored), `next_key` (F9), `clear_key` (F5), `stagger_key` (F6), `toggle_key` (F8),
 `window` (5 s), `linger` (8 s), `json` (on).
 
 ## Tests

@@ -3,8 +3,9 @@
 # Battle Meters' panel when that is installed).
 # meters_x = 48
 # meters_y = 48
-# Shown or hidden; the show/hide key changes this.
-meters_visible = on
+# on: every game starts with the panel hidden. The show/hide key (F8) and the menu's Meter row hide it only until
+# the game closes.
+meters_start_hidden = off
 # Keys: next meter, clear the meters, reset stagger, show or hide the panel.
 meters_next_key = F9
 meters_clear_key = F5

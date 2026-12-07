@@ -244,13 +244,17 @@ end
 -- (18 when the simulator is fully in: 16 scenery actors, its skyline component and its rim collision).
 local dressing_ready = nil
 -- Is the simulator's floor there yet? One search (about 0.2 s), to decide when the full look-up is worth making.
+-- Returns what it found (a list, true as a condition) or false. prepare_dressing, called with that list in the same
+-- game-thread call, uses it for the floor's class instead of searching for it again.
 function M.scenery_present(vr_stage)
-    for _, actor in ipairs(safe(FindAllOf, vr_stage.dressing_classes[1]) or {}) do
-        if valid(actor) then return true end
+    local list = safe(FindAllOf, vr_stage.dressing_classes[1]) or {}
+    for _, actor in ipairs(list) do
+        if valid(actor) then return list end
     end
     return false
 end
-function M.prepare_dressing(vr_stage)
+-- `floor`: scenery_present's list from this same call, or nil (searched for here).
+function M.prepare_dressing(vr_stage, floor)
     local found = { actors = {}, components = {}, collision = {}, ground = {} }
     for _, actor in ipairs(safe(FindAllOf, "CollisionAssetActor") or {}) do
         if valid(actor) then
@@ -272,8 +276,9 @@ function M.prepare_dressing(vr_stage)
             if valid(component) then found.components[#found.components + 1] = component end
         end
     end
-    for _, class in ipairs(vr_stage.dressing_classes) do
-        for _, actor in ipairs(safe(FindAllOf, class) or {}) do
+    for i, class in ipairs(vr_stage.dressing_classes) do
+        local list = (i == 1 and type(floor) == "table") and floor or (safe(FindAllOf, class) or {})
+        for _, actor in ipairs(list) do
             if valid(actor) then found.actors[#found.actors + 1] = actor end
         end
     end
@@ -942,6 +947,7 @@ function M.menu_name(context)
     local name = safe(function() return menu:GetFullName() end)
     return type(name) == "string" and name or nil
 end
+-- whole-game-search ok: once per F7 press (the caller runs it only when key_pressed)
 function M.shown_course_title(name)
     if not name then return nil end
     for _, menu in ipairs(safe(FindAllOf, "EndColosseumMenu") or {}) do

@@ -290,9 +290,10 @@ pass before 00:36 UTC; the 14 that failed or came out as another model were trie
 - ✅ **240 of 245 appear**, 42 of them bosses (alone). No crash in the whole run.
 - Some come out as another model than their template names, all as expected from the tables' `CharaSpecID`: the Cactuars
   (SU0008_*), the Griffins (EN2207_01/02), the Sweeper (EN1001_04). Titan and Gilgamesh show their fight's spec
-  (SU2000_01, SU2060_02); Sleipnir brings Odin (SU2010_01) with it, and the Devil Ride brings its rider.
+  (SU2000_01, SU2060_02); Sleipnir brings Odin (SU2010_01) with it, and the Devil Ride brings its rider (EN0008_02).
+  Later builds lost both riders: see "Riders" below.
 - ❌ **5 never appeared, twice, and are dropped** (`DROPPED` in `make_spec.py`; the menu offers 240): Vice VariationB
-  (its SpikedBat template is the same enemy and works), Security Soldier MidgarEnd2, Soldier 3rd Locche (LoccheSEnd2
+  (the Devil Rider's rider, which the Devil Ride brings), Security Soldier MidgarEnd2, Soldier 3rd Locche (LoccheSEnd2
   works), and Odin alone, Standard and GilQuest (Odin rides Sleipnir; both Sleipnir templates work and bring him).
   The course's 16 shipped waves are kept as they were, so the pak and the row the helper searches for did not change.
 - Not checked per opponent: that its own adds come (the sweep looks at the opponent only), and fights longer than
@@ -884,16 +885,15 @@ game defines it:
   Challenges, Legendary Bouts. Shinra Manor's simulator trials, which share tab numbers 1 and 2, get their own tabs.
   The tabs' own labels in the game are not read yet.
 
-**227 rounds in 63 courses are offered; 38 are left out:**
+**231 rounds in 64 courses are offered; 34 are left out** (Odin's three rounds and Unending Nightmare's round 5 came
+in with the riders fix, 2026-12-06: see "Riders"):
 
 | Left out | Rounds | Why |
 | --- | --- | --- |
 | Combat Training tutorials | 26 | a fixed party, and the round runs the tutorial's prompts (`BattleConditionTriggerGroupId`) |
 | Brutal Challenge: Rulers of the Outer Worlds, rounds 1–3 | 3 | its own battle scene (`btsc_COMMON_DualSummonBtl`) |
-| Odin's rounds (Summon Entity: Odin; round 10 of Legendary Bout: Bonds of Friendship and of To Be a Hero) | 3 | Odin Standard never appears when spawned (it rides Sleipnir) |
 | Rounds with Gilgamesh's shields or the Adamantoise's moss (Brutal: Hellions' Intonement 9, Rulers of the Outer Worlds 4; Legendary: Barret vs. The Colossi 4) | 3 | props, not enemies |
 | Bloatfloat rounds (Cosmo Canyon Region Intel: Level 1, round 3; Brutal Challenge: Requiem for the Scorned, round 5) | 2 | the game's own template row is misnamed (`Emobcolvr_N2003_04_…`) |
-| Brutal Challenge: Unending Nightmare, round 5 | 1 | Bandit Variation B never appears (its Spiked Bat template is offered) |
 
 Limits that turned out not to bite:
 - The largest offered round has 8 opening enemies, and a course has at most 10 rounds.
@@ -1171,6 +1171,49 @@ else changed.
 | Clear notice | Bomb at 1 HP finished by the autopilot; the shot taken 1.7 s after the state file said cleared shows the notice in the message log | [at the clear](custom-training/last/notice-at-clear.jpg), [1 s on](custom-training/last/notice-at-clear-1s.jpg) |
 | A round's reinforcements, then Respawn | Gongaga Region Intel: Level 1, round 3 (three Grangalan), fought out with no `hp` shortcut: Child came at 26 s, Grandchild at 55 s, cleared at 196 s. F4 (pressed through the harness): the whole round back; Child at 20 s, Grandchild at 49 s, cleared at 78 s | [wave 1 Child](custom-training/last/reinforcement-wave1-EN2217_01_Grangalan_Chil.jpg), [wave 1 Grandchild](custom-training/last/reinforcement-wave1-EN2217_02_Grangalan_Gran.jpg), [wave 2 Child](custom-training/last/reinforcement-wave2-EN2217_01_Grangalan_Chil.jpg), [wave 2 Grandchild](custom-training/last/reinforcement-wave2-EN2217_02_Grangalan_Gran.jpg) |
 | Junon foyer with `SimulatorUpgrade_JunonCompat_9200_P` (in place of the main pak) | Save library checkout 4bb38d4d0d98, fast travel to Junon Checkpoint, the gate guard's "Show Colosseum Invitation", into the foyer; Junon Colosseum 1.2.1's noticeboard was up (its Check point at -122304, 32246); the board lists all 14 Junon courses (Shin'iri open, the rest locked on that save); Shin'iri started with two teams of three and reached "Round 1/9" in the Junon arena. Custom Training stayed idle (no course of ours). The main pak was put back after | [gate](custom-training/last/junon-gate-talk.jpg), [course list](custom-training/last/junon-course-list.jpg), [teams](custom-training/last/junon-teams.jpg), [Round 1/9](custom-training/last/junon-course-started.jpg) |
+
+## Riders (2026-12-06, 1.0.4)
+
+A player reported "Odin has nothing but a horse", and our own gimmick shots show it
+([fight](custom-training/gimmicks/SU2015_00_Sleipnir_Standard_00-fight.jpg): only Sleipnir, named "Odin A"). The
+Devil Rider had lost its bandit the same way ([fight](custom-training/gimmicks/EN0200_00_DevilRide_StandardEnd2_00-fight.jpg)).
+
+- **How the game does it.** A vanilla round lists the rider beside its mount: `terVR_COL30_SUMMON_Odin_010`
+  (Resident `EnemyTerritory`) has `MobTemplateList` = Odin_Standard, Sleipnir_Standard, one each, `Stay` both; round 10
+  of both Legendary Bouts the same; `terVR_COL30_EXTRA_03_050` has the Devil Ride and Vice_VariationB. No column links
+  them (`EnemyTerritoryMob` and `BattleCharaSpec` have no parent or rider field); the riders' specs have no name key.
+- **What the vanilla round does (2026-12-06, Japanese, eval).** Odin (SU2010_00_Odin_Standard_C) is attached to
+  Sleipnir's `CharacterMesh0` at socket `Attach_Chara02`, his root at relative (0, 0, 220), his capsule half height;
+  his CharacterMovement mode is 0 (None), Sleipnir's 1 (Walking); both report the same HP. His own AI mounts and
+  dismounts him for Zantetsuken at about 60 s. The Devil Ride (EN0200_00) has sockets `Attach_Chara01`-`04`: 01 is on
+  the floor under the bike, 02 puts its bandit (EN0008_02, half height 88) on the seat at the handlebars; HP shared.
+- **What Custom Training did.** A mount's wave does not bring its rider (Sleipnir came alone), and the rider spawned
+  from its own wave stands on the floor beside its mount, in either order, Walking, on its own HP. Spawned alone, Odin
+  joins the enemy list only once a Sleipnir exists. The 2026-11-21 sweep's SU2010_01 beside each Sleipnir was a rider
+  left from an earlier spawn. `SpawnSharedCharaSpec(sleipnir, 0)` returns nothing; waiting for the rider before
+  spawning the mount (build h) changed nothing.
+- **The fix.** `make_spec.py`'s `RIDERS` gives each mount `brings` (the rider's model family) and its `rides` wave,
+  and `SEATS` the socket (`seat`, `Attach_Chara02` for both Sleipnirs and the Devil Ride). The session spawns a
+  member's rider with it, counts it as its own in the 8 s window, leaves it unplaced (counted as placed, so Passive
+  holds it with the mount), and `seat_riders` seats it once on a mount without one: `ct_game.seat` attaches it to the
+  mount's mesh at the socket (snap location and rotation, keep scale), sets the root's relative location to
+  (0, 0, capsule half height) and movement mode None, as the vanilla round has it. The game then shares HP and moves
+  the rider with the mount. A rider whose mount fell does not keep a round from coming back; a round's leftover rider
+  is retired when the new mount comes. `tests/custom-training/rider_test.lua`.
+- **Seen in the game (build 1.0.4i, Japanese, 2026-12-06).** Odin on Sleipnir in Opponents mode and in Summon Entity:
+  Odin, BATTLE 1 (Round mode), one HP for both (148629, 84323 in the round), damage to both; the Devil Rider's bandit
+  on its bike, HP shared (34145). Evidence: `Research/su-ct-crash-20261129/evidence/odin-104i-ja`, `devil-104i-ja`,
+  `odin-round-104i-ja`.
+
+### Mu's hole (2026-12-06, 1.0.4)
+
+Mu (EN2204_00) and Mi (EN2204_01) come out of a hole actor of their own (WE1208_00_MuHole_StandardEnd2_C, Mi's
+WE1208_02_MuHole_MagmaEnd2_C, a child class). Pooled hidden copies of both wait at 0, 0, 0; the active hole is at the
+wave's spawn spot. The arena has `obl_VR_mu_01`-`09` EndTargetPoints. Placing spread Mu 2.8 m off its hole, leaving the
+hole empty; a hole moved with `K2_SetActorLocation` snapped back to the spawn spot within seconds. So the catalogue
+marks both `stays` (`make_spec.py` `STAYS`): the session leaves them where the game spawned them, counted as placed.
+Seen with 1.0.4i: Mu at the hole's X and Y exactly (`mu-104i-hole`); Mi not moved by us, 2.3 m from its hole in the
+fight by its own movement (`mi-104i-ja`). Several Mu copies all spawn at the same spot and hole.
 
 ## Dead ends
 

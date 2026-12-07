@@ -77,11 +77,26 @@ api.set_guard(function()
 end)
 
 -- The simulator's menu events (native UFunctions, which Lua hooks do catch; Training Dummy hooks the same).
+-- 1.0.4: the menu is kept again only when it is another menu (its address or name changed). game.keep checks the path
+-- with a StaticFindObject, tens of milliseconds in UE4SS 3.0.1, and this ran on every row set up and every move.
+local kept_as = nil -- "<address> <full name>" of the menu menu_ref holds
+local slow_left = 20 -- hooks over 8 ms, logged a few times
 local function hook_menu(event, kind)
     local ok, err = pcall(RegisterHook, "/Script/EndGame.EndColosseumMenu:" .. event, function(context)
+        local started = os.clock()
         local widget = game.safe(function() return context:get() end)
-        if widget ~= nil then menu_ref = game.keep(widget) or menu_ref end
+        if widget ~= nil then
+            local id = game.safe(function() return tostring(widget:GetAddress()) .. " " .. widget:GetFullName() end)
+            if id == nil or id ~= kept_as or not menu_ref then
+                menu_ref, kept_as = game.keep(widget) or menu_ref, id
+            end
+        end
         course:event(kind, os.clock())
+        local ms = (os.clock() - started) * 1000
+        if ms > 8 and slow_left > 0 then
+            slow_left = slow_left - 1
+            log(string.format("slow_hook\t%s\t%.0f ms", event, ms))
+        end
     end)
     if not ok then log("menu hook unavailable: " .. event .. " (" .. tostring(err) .. ")") end
 end

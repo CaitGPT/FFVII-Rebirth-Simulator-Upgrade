@@ -16,6 +16,11 @@
 --
 -- The window grows with its rows instead of scrolling: 13 rows fit on a 1080p screen under a short text (seen in the
 -- game), so no window here has more than 13.
+--
+-- Words: in the game's text language (1.0.4), through ui_text (opts.text; English when none is given). The English
+-- tables below are what English shows, unchanged.
+local text_module = require("ui_text")
+
 local M = {}
 M.__index = M
 
@@ -131,9 +136,10 @@ M.round_enemies = round_enemies
 -- way a little first, then the last enemies give way to "+N" (Brutal Challenges have five or six enemies a round:
 -- "Round 1: Thunderbird, Frightflower +4" reads better than every name cut to five letters, seen 2026-11-21).
 M.NAME_MIN = 12 -- an enemy name is cut to no fewer characters than this
-local function round_label(r, max)
+local function round_label(r, max, text)
     max = max or M.ROW_CHARS
-    local head = (r.name and r.name ~= "") and r.name or ("Round " .. tostring(r.number or "?"))
+    text = text or text_module.new("en")
+    local head = (r.name and r.name ~= "") and text:round_name(r.name) or text:round_n(r.number or "?")
     local enemies = round_enemies(r)
     if #enemies == 0 then return short(head, max) end
     local parts = {}
@@ -212,8 +218,35 @@ M.MARK = " (larger stage)"
 -- opponent's needs_m?; agreed with custom-training 2026-11-21); state: ct_api.state() (with mode, group, round, and
 -- stage_name and room_m while a stage is loaded); meters: meters_api.state() ({ meter,
 -- label, visible }) when the meters part is present, else nil.
+-- The words the windows show, in text's language: labels, and the value lists (copies, in the same order, with the
+-- same ids; Custom Training's behaviour and difficulty names are English, so they are named here by id).
+M.VALUE_WORDS = { opponents = "opponents", round = "round_mode", damage = "damage", taken = "taken", heal = "heal",
+                  hidden = "hidden", passive = "passive", aggressive = "aggressive", healing = "healing", easy = "easy",
+                  normal = "normal", dynamic = "dynamic", hard = "hard" }
+function M:words(text)
+    self.text = text
+    local english = text:english()
+    local function named(list)
+        local out = {}
+        for i, e in ipairs(list or {}) do
+            local w = M.VALUE_WORDS[e.id]
+            local copy = {}
+            for k, v in pairs(e) do copy[k] = v end
+            if not english and w then copy.name = text:word(w) end
+            out[i] = copy
+        end
+        return out
+    end
+    self.labels = {}
+    for k, v in pairs(M.LABELS) do self.labels[k] = english and v or text:word(k) end
+    self.modes, self.meter_list = named(M.MODES), named(M.METERS)
+    self.behaviour_list, self.difficulty_list = named(self.lists.behaviours), named(self.lists.difficulties)
+end
+
+-- opts: { respawn = false (the caller has no respawn), text = a ui_text (the words' language; English without one) }.
 function M.new(lists, state, meters, opts)
     local self = setmetatable({ lists = lists, meters = meters }, M)
+    self:words((opts and opts.text) or text_module.new("en"))
     local most = tonumber(lists.group_max) or tonumber(lists.max_group)
     self.slots = most and math.max(1, math.min(M.SLOTS, most)) or nil
     -- Respawn: a Custom Training that counts waves (state().wave; cleared too once it says so) and has a respawn to call
@@ -240,7 +273,7 @@ function M:build_sections()
     local by_kind, order = {}, {}
     for i, o in ipairs(self.lists.opponents) do
         if not by_kind[o.kind] then
-            by_kind[o.kind] = { name = o.kind_name or ("Kind " .. o.kind), members = {} }
+            by_kind[o.kind] = { name = self.text:kind(o.kind, o.kind_name), members = {} }
             order[#order + 1] = o.kind
         end
         local k = by_kind[o.kind].members
@@ -271,13 +304,13 @@ function M:build_rounds()
     if type(courses) ~= "table" or #courses == 0 then return end
     local by_tab, order = {}, {}
     for _, t in ipairs(self.lists.tabs or {}) do
-        by_tab[t.id] = { id = t.id, name = t.name, courses = {} }
+        by_tab[t.id] = { id = t.id, name = self.text:tab(t.id, t.name), courses = {} }
         order[#order + 1] = t.id
     end
     for c, course in ipairs(courses) do
         local tab = course.tab or "?"
         if not by_tab[tab] then
-            by_tab[tab] = { id = tab, name = course.tab_name or tostring(tab), courses = {} }
+            by_tab[tab] = { id = tab, name = self.text:tab(tab, course.tab_name or tostring(tab)), courses = {} }
             order[#order + 1] = tab
         end
         local list = by_tab[tab].courses
@@ -404,11 +437,11 @@ function M:fits(e)
 end
 function M:marked(text, e)
     if self:fits(e) then return text end
-    return short(text, M.ROW_CHARS - #M.MARK) .. M.MARK
+    local mark = self.text:text("mark")
+    return short(text, M.ROW_CHARS - width(mark)) .. mark
 end
 function M:too_big()
-    local stage = self:stage_name()
-    return "Needs a larger stage" .. (stage and (" than " .. stage) or "")
+    return self.text:too_big(self:stage_name())
 end
 
 -- "\nWave cleared in 1:23" while the round waits after a clear (state().cleared, with last_clear: the cleared wave's
@@ -421,8 +454,8 @@ function M:cleared_text()
         x = math.floor(x + 0.5)
         return string.format("%d:%02d", x // 60, x % 60)
     end
-    if s.cleared == true then return t and ("\nWave cleared in " .. mmss(t)) or "\nWave cleared" end
-    if s.cleared == nil and t then return "\nLast wave cleared in " .. mmss(t) end
+    if s.cleared == true then return self.text:cleared(t and mmss(t)) end
+    if s.cleared == nil and t then return self.text:last_cleared(mmss(t)) end
     return ""
 end
 
@@ -452,11 +485,11 @@ end
 function M:now_text()
     if self.picking == "round" then
         local c, r = self:course(), self:round()
-        return c and ("\nNow: " .. c.name .. (r and (", round " .. tostring(r.number or self.draft.round)) or "")) or ""
+        return c and self.text:now_round(c.name, r and (r.number or self.draft.round)) or ""
     end
     local i = self.draft.group[self.slot or 1]
-    if not i then return "\nNow: None" end
-    return "\nNow: " .. self.lists.opponents[i].name
+    if not i then return self.text:text("now") .. self.text:word("none") end
+    return self.text:text("now") .. self.lists.opponents[i].name
 end
 
 function M:meter_index(m)
@@ -511,14 +544,14 @@ end
 -- A setting's values ({ { id, name } }) and the draft's index into them; nil for rows without values.
 function M:values(row)
     local d, l = self.draft, self.lists
-    if row == "mode" then return M.MODES, index_of(M.MODES, d.mode)
+    if row == "mode" then return self.modes, index_of(M.MODES, d.mode)
     elseif row == "count" then
         local t = {}
         for n = 1, self:max_count() do t[n] = { id = n, name = tostring(n) } end
         return t, self:count()
-    elseif row == "behaviour" then return l.behaviours, d.behaviour
-    elseif row == "difficulty" and #l.difficulties > 0 then return l.difficulties, d.difficulty
-    elseif row == "meter" and d.meter then return M.METERS, d.meter
+    elseif row == "behaviour" then return self.behaviour_list, d.behaviour
+    elseif row == "difficulty" and #l.difficulties > 0 then return self.difficulty_list, d.difficulty
+    elseif row == "meter" and d.meter then return self.meter_list, d.meter
     end
     return nil
 end
@@ -527,13 +560,14 @@ function M:value(row)
     local slot = self:slot_of(row)
     if slot then
         local i = self.draft.group[slot]
-        return i and self:marked(self.lists.opponents[i].name, self.lists.opponents[i]) or "None"
+        return i and self:marked(self.lists.opponents[i].name, self.lists.opponents[i]) or self.text:word("none")
     end
     if row == "round" then
         local c, r = self:course(), self:round()
-        if not c then return "None" end
-        local tail = r and (" - Round " .. tostring(r.number or self.draft.round) .. (self:fits(r) and "" or M.MARK)) or ""
-        return short(self.short_course[self.draft.course], M.MAIN_CHARS - #M.LABELS.round - 4 - #tail) .. tail
+        if not c then return self.text:word("none") end
+        local tail = r and (self.text:round_tail(r.number or self.draft.round) .. (self:fits(r) and "" or self.text:text("mark")))
+            or ""
+        return short(self.short_course[self.draft.course], M.MAIN_CHARS - width(self.labels.round) - 4 - width(tail)) .. tail
     end
     local list, i = self:values(row)
     return list and list[i] and list[i].name or nil
@@ -542,8 +576,8 @@ end
 -- One row's text: "Opponent:   Deathclaw" for the settings, the plain label for the rest.
 function M:row_text(row)
     local v = self:value(row)
-    if not v then return M.LABELS[row] end
-    return M.LABELS[row] .. ":   " .. v
+    if not v then return self.labels[row] end
+    return self.labels[row] .. ":   " .. v
 end
 
 function M:row_texts()
@@ -620,7 +654,7 @@ end
 -- Whether the picking row may be None (the second and third opponent rows).
 function M:offers_none() return (self.slot or 1) > 1 end
 
-local function with_back(options) options[#options + 1] = "Back"; return options end
+function M:with_back(options) options[#options + 1] = self.text:word("back"); return options end
 
 function M:take_notice()
     local n = self.notice
@@ -634,21 +668,21 @@ function M:window()
     if screen == "main" then
         local stage = self:stage_name()
         return { screen = screen, options = self:row_texts(), focus = self.row,
-                 body = "Custom Training" .. self:cleared_text() .. (stage and ("\nStage: " .. stage) or "")
-                     .. "\n<button=decide> Change a setting, then Apply" }
+                 body = self.text:word("title") .. self:cleared_text() .. (stage and (self.text:text("stage") .. stage) or "")
+                     .. self.text:text("prompt") }
     elseif screen == "values" then
         local list, i = self:values(self.value_row)
         local options = {}
         for n, v in ipairs(list) do options[n] = v.name end
         -- The game's window can't be told where to put its cursor (2026-11-21), so the text says which value is set.
-        local now = list[i] and ("\nNow: " .. list[i].name) or ""
-        return { screen = screen, body = M.LABELS[self.value_row] .. now, options = with_back(options), focus = i }
+        local now = list[i] and (self.text:text("now") .. list[i].name) or ""
+        return { screen = screen, body = self.labels[self.value_row] .. now, options = self:with_back(options), focus = i }
     elseif screen == "sections" then
         local options = {}
         for n, sec in ipairs(self.sections) do options[n] = sec.label end
-        if self:offers_none() then options[#options + 1] = "None" end
-        return { screen = screen, body = M.LABELS[self.slot_row] .. ": kind of enemy" .. self:now_text(),
-                 options = with_back(options), focus = (self:where()) }
+        if self:offers_none() then options[#options + 1] = self.text:word("none") end
+        return { screen = screen, body = self.labels[self.slot_row] .. self.text:text("kind_of_enemy") .. self:now_text(),
+                 options = self:with_back(options), focus = (self:where()) }
     elseif screen == "ranges" then
         local sec = self.sections[self.section]
         local options = {}
@@ -657,7 +691,7 @@ function M:window()
             options[n] = range_label(first, last)
         end
         local s, r = self:where()
-        return { screen = screen, body = sec.label .. self:now_text(), options = with_back(options), focus = s == self.section and r or 1 }
+        return { screen = screen, body = sec.label .. self:now_text(), options = self:with_back(options), focus = s == self.section and r or 1 }
     elseif screen == "names" then
         local options = {}
         local s, r, n = self:where()
@@ -667,14 +701,15 @@ function M:window()
         end
         local here = s == self.section and (not self.from_ranges or r == self.range)
         return { screen = screen, body = self.sections[self.section].label .. self:now_text() .. self:take_notice(),
-                 options = with_back(options), focus = here and n or 1 }
+                 options = self:with_back(options), focus = here and n or 1 }
     elseif screen == "tabs" then
         local options, focus = {}, 1
         for n, t in ipairs(self.tabs) do
             options[n] = t.name
             for _, c in ipairs(t.courses) do if c == self.draft.course then focus = n end end
         end
-        return { screen = screen, body = "Round: simulator tab" .. self:now_text(), options = with_back(options), focus = focus }
+        return { screen = screen, body = self.text:text("simulator_tab") .. self:now_text(), options = self:with_back(options),
+                 focus = focus }
     elseif screen == "course_ranges" then
         local tab = self.tabs[self.tab]
         local options, focus = {}, 1
@@ -682,33 +717,35 @@ function M:window()
             options[n] = range_label(self.short_course[part[1]], self.short_course[part[#part]])
             for _, c in ipairs(part) do if c == self.draft.course then focus = n end end
         end
-        return { screen = screen, body = tab.name .. self:now_text(), options = with_back(options), focus = focus }
+        return { screen = screen, body = tab.name .. self:now_text(), options = self:with_back(options), focus = focus }
     elseif screen == "courses" then
         local options, focus = {}, 1
         for n, c in ipairs(self.course_list) do
             options[n] = short(self.lists.courses[c].name, M.ROW_CHARS)
             if c == self.draft.course then focus = n end
         end
-        return { screen = screen, body = self.tabs[self.tab].name .. self:now_text(), options = with_back(options), focus = focus }
+        return { screen = screen, body = self.tabs[self.tab].name .. self:now_text(), options = self:with_back(options), focus = focus }
     elseif screen == "round_ranges" then
         local course = self.lists.courses[self.pick_course]
         local options, focus = {}, 1
         for n, part in ipairs(split(course.rounds, M.PAGE)) do
-            options[n] = "Rounds " .. tostring(part[1].number or "?") .. " - " .. tostring(part[#part].number or "?")
+            options[n] = self.text:rounds(part[1].number or "?", part[#part].number or "?")
             for _, r in ipairs(part) do
                 if self.pick_course == self.draft.course and r == course.rounds[self.draft.round] then focus = n end
             end
         end
-        return { screen = screen, body = short(course.name, M.ROW_CHARS) .. self:now_text(), options = with_back(options), focus = focus }
+        return { screen = screen, body = short(course.name, M.ROW_CHARS) .. self:now_text(), options = self:with_back(options), focus = focus }
     elseif screen == "rounds" then
         local course = self.lists.courses[self.pick_course]
         local options, focus = {}, 1
         for n, r in ipairs(self.round_list) do
-            options[n] = self:fits(r) and round_label(r) or (round_label(r, M.ROW_CHARS - #M.MARK) .. M.MARK)
+            local mark = self.text:text("mark")
+            options[n] = self:fits(r) and round_label(r, nil, self.text)
+                or (round_label(r, M.ROW_CHARS - width(mark), self.text) .. mark)
             if self.pick_course == self.draft.course and course.rounds[self.draft.round] == r then focus = n end
         end
         return { screen = screen, body = short(course.name, M.ROW_CHARS) .. self:now_text() .. self:take_notice(),
-                 options = with_back(options), focus = focus }
+                 options = self:with_back(options), focus = focus }
     end
 end
 
@@ -722,14 +759,14 @@ function M:pick_opponent(i)
     end
     if self.slots and self:copies(i, self.slot) + 1 > self:max_count(o) then
         local n = self:max_count(o)
-        self.notice = "At most " .. n .. " " .. o.name .. (n == 1 and " at a time" or "")
+        self.notice = self.text:at_most(n, o.name)
         return false
     end
     if self.slots and self.conflict[o.id] then
         for s, g in ipairs(self.draft.group) do
             local other = self.lists.opponents[g]
             if s ~= self.slot and self.conflict[o.id][other.id] then
-                self.notice = o.name .. " can't fight beside " .. other.name
+                self.notice = self.text:cant_beside(o.name, other.name)
                 return false
             end
         end

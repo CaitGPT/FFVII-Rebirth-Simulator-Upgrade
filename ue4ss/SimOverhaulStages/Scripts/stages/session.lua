@@ -206,6 +206,17 @@ function M.new(deps)
         return course, options, stages.selected_index(options, course, choices)
     end
 
+    -- The course a title names, for "Begin challenge?" Yes: only the course, not the picker's options, so the game is
+    -- not searched for the simulator's volume a second time there (course_selected's look, about 0.2 s).
+    function self.course_named(title)
+        if self.state ~= "idle" then return self.course end
+        self.titles = self.titles or stages.title_index(catalogue, game.text)
+        local course = stages.course_by_title(self.titles, title)
+        self.course = course
+        if not course then log("select\tunrecognised\t" .. tostring(title)) end
+        return course
+    end
+
     -- The player picked a stage for a course. Remembered until changed.
     function self.choose(course, id)
         choices[course.key] = id
@@ -224,6 +235,13 @@ function M.new(deps)
             log("unloading\t" .. #self.releasing .. " levels\tbefore the next visit")
             fast_streaming(true)
             flush_releases(now)
+        end
+        -- The simulator's own stage needs nothing from the game: no search for its volume (one FindAllOf, about 0.2 s
+        -- on the game thread as the load begins).
+        local vanilla = stages.vanilla_reason(catalogue, self.course, settings, choices)
+        if vanilla then
+            log("confirm\t" .. (self.course and self.course.key or "?") .. "\tvanilla\t" .. vanilla)
+            return nil, vanilla
         end
         local volume, context, why = look()
         if not volume then return nil, why end
@@ -395,8 +413,10 @@ function M.new(deps)
             local stage_in = not self.plan or self.ready
             if settled and stage_in and not self.prepared and self.prepared_at ~= now and (self.prepare_tries or 0) < 40 then
                 self.prepared_at, self.prepare_tries = now, (self.prepare_tries or 0) + 1
-                if game.scenery_present(catalogue.vr_stage) then
-                    local found = game.prepare_dressing(catalogue.vr_stage)
+                local floor = game.scenery_present(catalogue.vr_stage)
+                if floor then
+                    -- The floor's search is passed on: one FindAllOf fewer behind the black screen.
+                    local found = game.prepare_dressing(catalogue.vr_stage, floor)
                     if found >= M.DRESSING_PARTS then
                         self.prepared = true
                         local steps = stages.steps(self.settings)

@@ -21,16 +21,39 @@ HELPER_MARKS = ("_WE1", "_FA0052", "Avatar", "Minions", "GilgameshShield", "Adam
 # Templates the in-game sweep (tools/custom-training/live/sweep.py, 2026-11-21) found never to appear when spawned
 # alone, twice; data/custom-training/sweep.tsv has the run.
 DROPPED = {
-    "mobcolvr_EN0008_02_Vice_VariationB_00": "never appeared in the sweep (its SpikedBat template is the same enemy)",
+    "mobcolvr_EN0008_02_Vice_VariationB_00": "never appeared in the sweep (the Devil Rider's rider: the Devil Rider brings it)",
     "mobcolvr_EN0000_07_SecuritySoldier_MidgarEnd2_00": "never appeared in the sweep",
     "mobcolvr_EN0007_01_Soldier3rd_Locche_00": "never appeared in the sweep (LoccheSEnd2 is offered)",
-    "mobcolvr_SU2010_00_Odin_Standard_00": "never appeared in the sweep (Odin rides Sleipnir: Sleipnir is offered)",
-    "mobcolvr_SU2010_01_Odin_GilQuest_00": "never appeared in the sweep (Sleipnir GilQuest is offered)",
+    "mobcolvr_SU2010_00_Odin_Standard_00": "never appeared in the sweep (Odin rides Sleipnir: Sleipnir is offered and brings him)",
+    "mobcolvr_SU2010_01_Odin_GilQuest_00": "never appeared in the sweep (Sleipnir GilQuest is offered and brings him)",
     # No attack in 60 s alone (probe sweep, 2026-11-21), and no simulator course fights it to compare with: the Gi
     # Specter of the story's Cave of the Gi. Its simulator kin (Gi Lancer, Sorcerer, Archer) are offered.
     "mobcolvr_EN2244_00_GiSpector_StandardEnd2_00": "no attack in 60 s alone, and no simulator course fights it (Gi Lancer, Sorcerer and Archer are offered)",
     # Not a real opponent: a test enemy that borrows the Security Officer's name.
     "mobcolvr_EN9999_00_MikataTest_Standard_00": "a test enemy (MikataTest) carrying the Security Officer's name",
+}
+# Riders and the mounts that bring them (player report 2026-12-06, "Odin has nothing but a horse"). The vanilla rounds
+# list each rider beside its mount (terVR_COL30_SUMMON_Odin_010: Odin_Standard, Sleipnir_Standard; EXTRA_14/15_100 the
+# same; terVR_COL30_EXTRA_03_050: DevilRide, Vice_VariationB), the rider's spec carries no name key, it never appeared
+# spawned alone, and the sweep saw its model come with the mount spawned alone (SU2010_01 with both Sleipnirs, EN0008_02
+# with the Devil Ride; data/custom-training/sweep.tsv). So the mount is the opponent: the catalogue's brings (the
+# rider's model family) tells the Lua to leave the rider alone, and a round's rider is not a member of its own. The game
+# check (2026-12-06) showed otherwise for spawning: a mount's wave brings no rider, and a rider's wave beside it leaves
+# him standing on the floor on his own HP. So rides (the rider's template) has the Lua start the rider's wave with the
+# mount's, and seat (the mount's socket) has it seat him there as the vanilla round has him: attached to the mount's
+# mesh at that socket, his capsule's half height above it, his own movement off (then the game shares their HP).
+RIDERS = {
+    "mobcolvr_SU2010_00_Odin_Standard_00": "mobcolvr_SU2015_00_Sleipnir_Standard_00",
+    "mobcolvr_SU2010_01_Odin_GilQuest_00": "mobcolvr_SU2015_01_Sleipnir_GilQuest_00",
+    "mobcolvr_EN0008_02_Vice_VariationB_00": "mobcolvr_EN0200_00_DevilRide_StandardEnd2_00",
+}
+# The socket of the mount's mesh the rider sits at (read in the vanilla Odin course, 2026-12-06: Attach_Chara02,
+# relative 0, 0, 220 = Odin's capsule half height, movement mode None). The Devil Ride has Attach_Chara01-04; tried in
+# Custom Training the same day, 02 put its bandit on the seat at the handlebars (01 is at the floor, under the bike).
+SEATS = {
+    "mobcolvr_SU2015_00_Sleipnir_Standard_00": "Attach_Chara02",
+    "mobcolvr_SU2015_01_Sleipnir_GilQuest_00": "Attach_Chara02",
+    "mobcolvr_EN0200_00_DevilRide_StandardEnd2_00": "Attach_Chara02",
 }
 # Templates the game names exactly as another one and that fight the same, so the list offers one (ui's matrix,
 # 2026-11-21: "Security Officer (Standard Ver1)"). BattleCharaSpec compared row by row: Ver1/Ver2 change only the
@@ -88,6 +111,10 @@ NAMES = os.path.join(ROOT, "data", "custom-training", "names-en.tsv")
 # Every opponent can come 1, 2 or 3 at a time (owner 2026-11-21). Only one shown in the game to break with more gets a
 # cap here, with the evidence (the 3-copy run of the former bosses, data/custom-training/sweep-three.tsv).
 CAPS = {}
+# Opponents that come out of a hole of their own at the spot the game spawns them, and go back into it: placing moved
+# Mu 2.8 m off its hole (spread from Cloud), and the hole stays where it was (moved by hand, it went back there within
+# seconds; Custom Training, 2026-12-06). So these are left where the game puts them: not spread, not grounded.
+STAYS = {"mobcolvr_EN2204_00_Mu_StandardEnd2_00", "mobcolvr_EN2204_01_Mu_RareEnd2_00"}
 # EnemyCategory (the enemy book's kinds) -> the menu's category (ct_menu.CATEGORY_LABELS).
 CATEGORY = {"1": 1, "2": 2, "3": 3, "4": 4, "0": 5}
 DEFAULT_LEVEL = 50
@@ -198,6 +225,16 @@ def main():
         taken = {i for i, _, _ in o["home"]}
         o["slot"] = min(i for i in range(SLOTS) if i not in taken)
 
+    # What each mount brings: its rider's model family (what GetCharaSpecName answers, cut to the family).
+    for o in offered:
+        o["brings"], o["rides"] = [], []
+        for rider, mount in RIDERS.items():
+            if mount == o["id"]:
+                o["rides"].append(rider)
+                spec = specs[mobs[rider]["BattleCharaSpecID"]]
+                family = (spec.get("CharaSpecID", "") or mobs[rider]["BattleCharaSpecID"]).split("_")
+                o["brings"].append("_".join(family[:2]))
+        o["seat"] = SEATS.get(o["id"])
     # The territory's own 16 waves: the first 16 opponents as first generated, dropped ones included, so dropping one
     # does not change the course's table (and the pak) or the row the native helper searches for.
     shipped = offered
@@ -254,7 +291,8 @@ def main():
            "-- can't be looked up), tag (the plain word after the name, for two the game names alike), menu category, level,",
            "-- the wave slot it is spawned from, cap (most copies, only where 3 break), boss (for the test tools only:",
            "-- the game doesn't cap them), air (a flyer: the tables mark it aerial), needs (metres of room around the centre,",
-           "-- Stages' rule), and home: the waves its own scripts start, as",
+           "-- Stages' rule), brings (the model families of the riders its mount seats on itself: left where they ride),",
+           "-- and home: the waves its own scripts start, as",
            "-- { slot, template, level }.",
            "-- courses: the simulator's courses for Round mode, in the game's order: row, title key, tab, and the rounds that",
            "-- work: territory, number, the opening enemies { template, count, level, model spec, the offered template it",
@@ -270,6 +308,14 @@ def main():
             tag += ", cap = %d" % CAPS[o["id"]]
         if o["air"]:
             tag += ", air = true"
+        if o["brings"]:
+            tag += ", brings = { %s }" % ", ".join('"%s"' % b for b in o["brings"])
+        if o["rides"]:
+            tag += ", rides = { %s }" % ", ".join('"%s"' % r for r in o["rides"])
+        if o.get("seat"):
+            tag += ', seat = "%s"' % o["seat"]
+        if o["id"] in STAYS:
+            tag += ", stays = true"
         tag += ", needs = %g" % o["needs"]
         lua.append('        { id = "%s", spec = "%s", chara = "%s", label = "%s", name = "%s"%s, category = %d, level = %d, slot = %d, boss = %s, home = { %s } },'
                    % (o["id"], o["spec"], o["chara"], o["label"], o["name"].replace('"', '\\"'), tag, o["category"], o["level"],
@@ -399,7 +445,7 @@ def rounds(courses, territories, mobs, specs, offered_ids):
                 levels = split(t.get("MobLevelList_Array", ""))
                 bad = []
                 for i, m in enumerate(names):
-                    if not m:
+                    if not m or RIDERS.get(m) in names:  # a rider comes with its mount
                         continue
                     n = int(counts[i]) if i < len(counts) and counts[i].isdigit() else 1
                     lv = int(levels[i]) if i < len(levels) and levels[i].isdigit() else DEFAULT_LEVEL

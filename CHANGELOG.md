@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.0.4 (2026-12-07)
+
+Fixes from a player's reports on 1.0.3.
+
+- **Odin rides Sleipnir again in Custom Training** ("Odin has nothing but a horse"): Sleipnir came alone, because in
+  the game Odin is a second enemy that has to be spawned beside his horse. Custom Training now spawns him with
+  Sleipnir and seats him on it as the simulator's own Odin round does, so the two share one HP bar and move together.
+  The Devil Rider's bandit gets the same: it rides its bike again.
+- **Mu and Mi stay at their hole:** they come out of a hole that stays where they first appear, but Custom Training
+  moved them about 3 m away to space the enemies out. They are now left where the game puts them.
+- **More rounds in Round mode:** Summon Entity: Odin, round 10 of both Legendary Bouts (Bonds of Friendship, To Be a
+  Hero) and round 5 of Brutal Challenge: Unending Nightmare (the Devil Rider) are offered now.
+- **A smooth course list again** (the list lagged): to show Custom Training's name, each move searched every text
+  block in the game for its row, up to three searches of about 0.2 s a move, and the equipment part looked the menu
+  up again on every move. The name is now written as the game fills each row and the info panel, with no search, and
+  the menu is looked up once. Measured on one laptop in Japanese, 24 moves down the list: 27-29 fps, as without the
+  mod (27), against 9-10 on 1.0.3; idle on the list, 30 fps.
+- **Faster course starts:** Custom Training starts in about 14 s from Yes (21-27 s on 1.0.3). With the simulator's own
+  stage, "Begin challenge?" no longer searches the game (two searches of about 0.2 s); with a chosen stage, once
+  instead of twice, and once fewer behind the black screen. Searches that ran every 2 seconds for development only are
+  gone from players' installs. A vanilla course starts as fast as without the mod (about 14-16 s).
+- **The settings menu in the game's language:** Custom Training's menu (F7, LB+RB) was English only. It now follows the
+  game's text language. Where the game has its own word (Difficulty, Easy, Normal, Hard, Dynamic, None, Apply, Cancel,
+  Back, Hidden, the kinds of enemy, the simulator's tabs, Round), the menu shows the game's word in every language;
+  the rest is in Japanese, and in English for the other languages for now. `ui_language` in `settings.txt` chooses one
+  (`auto`, `en`, `ja`).
+- **A hidden meters panel stayed hidden in every game:** F8 and the menu's Meter row (Hidden) saved the choice, so a
+  panel hidden by mistake never came back. Hiding it now lasts until the game closes. Set `meters_start_hidden = on`
+  in `settings.txt` to start every game with it hidden.
+
+English menu text is unchanged.
+
 ## 1.0.3 (2026-12-03)
 
 Bug fixes for non-English game text, found with Japanese.

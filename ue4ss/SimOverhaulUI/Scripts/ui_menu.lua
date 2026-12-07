@@ -1,8 +1,10 @@
 -- The settings menu in the game's own choice window: opens it, shows each window ui_model asks for (each
 -- list says its current value in its text), and hands the result to Custom Training (ui_ct) and the meters (ui_meters).
 -- deps: game (ui_window, or a fake in tests), ct (ui_ct), meters (ui_meters, optional), keys (ui_keys module),
--- log(message), options { pause = true, chord = true, debug = false, place_cursor = false }. tick(now) runs on the game thread.
+-- log(message), options { pause = true, chord = true, debug = false, place_cursor = false, language = "auto" }. tick(now)
+-- runs on the game thread.
 local model_module = require("ui_model")
+local text_module = require("ui_text")
 
 local M = {}
 M.__index = M
@@ -53,13 +55,34 @@ function M:show()
     return true
 end
 
+-- The words' language (ui_text): options.language when set ("en", "ja", ...), else the game's text language, asked
+-- once the game answers and kept: it changes only with a restart. English until then.
+function M:words()
+    if self.text then return self.text end
+    local want = self.options.language
+    local lang, yes
+    if want and want ~= "" and want ~= "auto" then lang = want
+    else lang, yes = text_module.detect(self.game.lookup) end
+    if not lang then
+        if not self.no_language_logged then
+            self.no_language_logged = true
+            self.log("language\tno answer from the game: English for now")
+        end
+        return text_module.new("en")
+    end
+    self.log("language\t" .. lang .. "\t" .. (want and want ~= "auto" and "ui_language in settings.txt"
+        or ("the game's Yes reads " .. tostring(yes))))
+    self.text = text_module.new(lang, self.game.lookup)
+    return self.text
+end
+
 function M:open()
     local state = self.ct.state()
     if not state or not state.active then self.log("open\trefused: no Custom Training course running"); return end
     local lists = self.ct.lists()
     if not lists then self.log("open\trefused: no lists from Custom Training yet"); return end
     local meters = self.meters and self.meters.present() and self.meters.state() or nil
-    self.model = model_module.new(lists, state, meters, { respawn = self.ct.respawn ~= nil })
+    self.model = model_module.new(lists, state, meters, { respawn = self.ct.respawn ~= nil, text = self:words() })
     self.pad_back_was = nil -- a B already held as the menu opens is not a press
     if self.options.pause ~= false and not self.game.paused() then
         self.paused_by_us = self.game.pause(true)

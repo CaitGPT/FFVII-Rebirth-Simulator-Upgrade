@@ -227,11 +227,11 @@ mobcolvr_SU2061_01_GilgameshShield_Dummy_00	part or prop of another enemy
 mobcolvr_FA0052_03_Dummy_AlexanderPillar_00	part or prop of another enemy
 mobcolvr_FA0052_03_Dummy_AlexanderPillar_GilQuest_00	part or prop of another enemy
 mobcolvr_FA0052_08_Dummy_Phoenix_00	part or prop of another enemy
-mobcolvr_EN0008_02_Vice_VariationB_00	never appeared in the sweep (its SpikedBat template is the same enemy)
+mobcolvr_EN0008_02_Vice_VariationB_00	never appeared in the sweep (the Devil Rider's rider: the Devil Rider brings it)
 mobcolvr_EN0000_07_SecuritySoldier_MidgarEnd2_00	never appeared in the sweep
 mobcolvr_EN0007_01_Soldier3rd_Locche_00	never appeared in the sweep (LoccheSEnd2 is offered)
-mobcolvr_SU2010_00_Odin_Standard_00	never appeared in the sweep (Odin rides Sleipnir: Sleipnir is offered)
-mobcolvr_SU2010_01_Odin_GilQuest_00	never appeared in the sweep (Sleipnir GilQuest is offered)
+mobcolvr_SU2010_00_Odin_Standard_00	never appeared in the sweep (Odin rides Sleipnir: Sleipnir is offered and brings him)
+mobcolvr_SU2010_01_Odin_GilQuest_00	never appeared in the sweep (Sleipnir GilQuest is offered and brings him)
 mobcolvr_EN2244_00_GiSpector_StandardEnd2_00	no attack in 60 s alone, and no simulator course fights it (Gi Lancer, Sorcerer and Archer are offered)
 mobcolvr_EN9999_00_MikataTest_Standard_00	a test enemy (MikataTest) carrying the Security Officer's name
 mobcolvr_EN0000_10_SecuritySoldier_StandardVer1End2_00	named and fought as mobcolvr_EN0000_00_SecuritySoldier_Standard_00, which is offered

@@ -208,14 +208,23 @@ end
 
 -- The stage a course gets when it is confirmed: the player's remembered choice, if the course can still use it.
 -- Returns the stage, or nil for the simulator's own stage, and why.
-function M.chosen(catalogue, course, context, settings, choices)
-    if not settings.enabled then return nil, "disabled" end
-    if not course then return nil, "course not recognised" end
-    if course.excluded then return nil, "excluded: " .. course.excluded end
+-- Why a course gets the simulator's own stage whatever the game's state, or nil when that depends on it (M.chosen).
+-- Asks the game nothing, so "Begin challenge?" Yes skips the simulator volume's search (about 0.2 s on the game
+-- thread) for a course on the simulator's own stage.
+function M.vanilla_reason(catalogue, course, settings, choices)
+    if not settings.enabled then return "disabled" end
+    if not course then return "course not recognised" end
+    if course.excluded then return "excluded: " .. course.excluded end
     local id = settings.force_stage ~= "" and settings.force_stage or choices[course.key]
-    if not id or id == M.VANILLA then return nil, "simulator stage chosen" end
-    local stage = M.find(catalogue, id)
-    if not stage then return nil, "unknown stage '" .. tostring(id) .. "'" end
+    if not id or id == M.VANILLA then return "simulator stage chosen" end
+    if not M.find(catalogue, id) then return "unknown stage '" .. tostring(id) .. "'" end
+    return nil
+end
+
+function M.chosen(catalogue, course, context, settings, choices)
+    local vanilla = M.vanilla_reason(catalogue, course, settings, choices)
+    if vanilla then return nil, vanilla end
+    local stage = M.find(catalogue, settings.force_stage ~= "" and settings.force_stage or choices[course.key])
     local why = M.blocked(stage, course, context, settings)
     if why then return nil, stage.id .. ": " .. why end
     return stage, settings.force_stage ~= "" and "forced" or "chosen"

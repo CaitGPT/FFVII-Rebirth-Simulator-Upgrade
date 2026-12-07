@@ -40,6 +40,8 @@ local settings_module = require("ct_settings")
 local game = require("ct_game")
 local catalogue = require("ct_catalogue")
 local course_text = require("ct_course_text")
+-- Each text-block scan (a FindAllOf, ~0.2 s on the game thread) is one line in UE4SS.log, with why and how long.
+course_text.note = log
 local session_module = require("ct_session")
 
 local settings = settings_module.parse(read(SETTINGS_PATH))
@@ -63,11 +65,17 @@ local function write_file(path, text)
 end
 
 local api = require("ct_api")
--- For separate mods during development (meters, ui): the course's state in ct-course.txt on every start, end and
--- change, and the lists ui offers in ct-lists.txt at every start.
-api.write_status = function(event)
-    write_file(MOD_DIR .. "ct-course.txt", api.format(event))
-    if event.what == "start" then write_file(MOD_DIR .. "ct-lists.txt", api.lists_text()) end
+-- The files below are for separate mods during development (meters and ui as their own mods). In the integrated mod
+-- they read ct_api in this Lua state and nothing reads the files, so a player's install doesn't write them: each was a
+-- write, delete and rename on the game thread (ct-mp.txt at every MP refill), and a write there can take 50-100 ms.
+local FILE_BRIDGE = DEV or rawget(_G, "SIM_OVERHAUL_DIR") == nil
+-- The course's state in ct-course.txt on every start, end and change, and the lists ui offers in ct-lists.txt at
+-- every start.
+if FILE_BRIDGE then
+    api.write_status = function(event)
+        write_file(MOD_DIR .. "ct-course.txt", api.format(event))
+        if event.what == "start" then write_file(MOD_DIR .. "ct-lists.txt", api.lists_text()) end
+    end
 end
 
 -- The meters part: its module in the integrated mod, else (development) its files beside this mod's folder:
@@ -98,6 +106,7 @@ local session = session_module.new({
     game = game, catalogue = catalogue, settings = settings, save_settings = save_settings, log = log,
     clock = os.clock, emit = api.emit, meters = meters_part(),
     panel_blocked = function() return settings.panel == "off" or has_ui_menu end,
+    diagnostics = DEV, -- the record for ct-state.json, written only on a development install
 })
 api.bind(session)
 
@@ -156,11 +165,30 @@ local respawn_pressed = false
 pcall(RegisterKeyBind, Key[settings.respawn_key] or Key.F4, function() respawn_pressed = true end)
 
 -- Course names in the simulator's menu (Training Dummy's way: our text keys swapped for text in the widgets).
-local function hook_menu(name, fn)
-    pcall(RegisterHook, "/Script/EndGame.EndColosseumMenu:" .. name, fn)
+-- Each hook runs before the game's code (remember) and after it (after: the text is filled by then; see
+-- ct_course_text.lua).
+local function hook_menu(name, pre, post)
+    pcall(RegisterHook, "/Script/EndGame.EndColosseumMenu:" .. name, pre, post)
+end
+-- A hook over 8 ms is one UE4SS.log line, a few times per session.
+local slow_left = 20
+local function timed(what, f, ...)
+    local started = os.clock()
+    f(...)
+    local ms = (os.clock() - started) * 1000
+    if ms > 8 and slow_left > 0 then
+        slow_left = slow_left - 1
+        log(string.format("slow_hook\t%s\t%.0f ms", what, ms))
+    end
 end
 for _, name in ipairs({ "OnCourseMenuSetupItem", "OnCourseMenuSelectedIndexChanged", "OnCourseMenuPressedItem" }) do
-    hook_menu(name, function(context) course_text.remember(game.safe(function() return context:get() end), name) end)
+    -- OnCourseMenuSetupItem(ItemWidget, CellIndex): the row being set up; the others' first argument is an index.
+    local function args(context, item)
+        local row = name == "OnCourseMenuSetupItem" and item ~= nil and game.safe(function() return item:get() end) or nil
+        return game.safe(function() return context:get() end), name, row
+    end
+    hook_menu(name, function(context, item) timed(name .. " pre", course_text.remember, args(context, item)) end,
+        function(context, item) timed(name .. " post", course_text.after, args(context, item)) end)
 end
 
 -- Battle functions are called only once a party character has been possessed: calls from the title screen have
@@ -201,7 +229,7 @@ LoopAsync(ACTIVE_MS, function()
             active = session:tick()
             if active or was_active then write_state(active and session.status or { active = false }) end
             was_active = active
-            if session.mp_version ~= mp_written then
+            if FILE_BRIDGE and session.mp_version ~= mp_written then
                 mp_written = session.mp_version
                 write_file(MOD_DIR .. "ct-mp.txt", api.mp_text())
             end

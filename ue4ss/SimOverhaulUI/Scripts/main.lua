@@ -46,7 +46,8 @@ local function write(path, text)
     return os.rename(tmp, path) == true
 end
 
-local settings = { menu_key = "F7", back_keys = "ESCAPE,BACKSPACE", pause = "on", chord = "on" }
+-- ui_language: auto (the game's text language), or en, ja, ... to force one.
+local settings = { menu_key = "F7", back_keys = "ESCAPE,BACKSPACE", pause = "on", chord = "on", language = "auto" }
 for line in (read(MOD_DIR .. "settings.txt") or ""):gmatch("[^\r\n]+") do
     local k, v = line:match("^%s*ui_([%w_]+)%s*=%s*(.-)%s*$")
     if k and settings[k] ~= nil then settings[k] = v end
@@ -78,7 +79,7 @@ end
 
 local menu = menu_module.new({
     game = game, ct = ct, meters = meters, keys = keys, log = log,
-    options = { pause = settings.pause ~= "off", chord = settings.chord ~= "off", debug = DEV },
+    options = { pause = settings.pause ~= "off", chord = settings.chord ~= "off", debug = DEV, language = settings.language },
 })
 
 -- The loop's count (50 ms each), declared before the commands that read it.
@@ -181,6 +182,7 @@ local function command()
     if p == "close" then
         if probe_window then game.hide(probe_window); probe_window = nil; game.pause(false) end
     elseif p == "pause" then
+        -- whole-game-search ok: a development command (dev.txt installs only), once per command file
         local w = game.safe(FindFirstOf, "Pause_00_C")
         if game.valid(w) then dump_to_file(w, "pause menu") else log("probe\tno Pause_00_C") end
     elseif p and tonumber(p) then

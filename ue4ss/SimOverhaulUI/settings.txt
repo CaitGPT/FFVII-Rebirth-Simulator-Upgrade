@@ -1,3 +1,6 @@
 ui_menu_key = F7
 ui_pause = on
 ui_chord = on
+# The settings menu's language: auto follows the game's text language (Japanese, or English where we have no
+# translation); en or ja chooses one.
+ui_language = auto

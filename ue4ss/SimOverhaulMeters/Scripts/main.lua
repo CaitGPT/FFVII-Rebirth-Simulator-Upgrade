@@ -80,9 +80,6 @@ local tracker = Tracker.new(settings.window)
 local course = Course.new()
 local state = { linger_until = nil, last_json = 0, keys = {}, in_battle = false, stand = nil, native = nil }
 
-local function save_settings()
-    write(SETTINGS_PATH, controls_module.render(settings, read(SETTINGS_PATH)))
-end
 local function publish_state()
     local text = controls_module.format_state(controls:state())
     if text ~= state.published then
@@ -212,8 +209,7 @@ local function tick()
     for _, action in ipairs(actions()) do
         local todo, understood = controls:act(action)
         log("action " .. action .. (understood and "" or " (not understood)"))
-        if todo == "clear" then clear("asked") elseif todo == "stagger" then stagger = true
-        elseif todo == "save" then save_settings() end
+        if todo == "clear" then clear("asked") elseif todo == "stagger" then stagger = true end
     end
     publish_state()
 

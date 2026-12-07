@@ -173,6 +173,54 @@ its refusal.
 Code: `ui_menu.lua` runs it, `ui_model.lua` decides what each window shows and what a choice does (offline-tested),
 `ui_window.lua` makes the game calls, `ui_keys.lua` reads the opening chord, `ui_ct.lua` talks to Custom Training.
 
+#### The game's text language (1.0.4)
+
+A Japanese player who doesn't read English hid the meters from the English-only menu (most likely with the Meter row's
+Hidden, or F8). The menu now speaks the game's text language (`ui_text.lua`).
+
+- **Which language:** asked of the game, once, when the menu first opens: `UEndMenuAPI:GetString("$menu_pause_0007_0001")`
+  (the fight Pause menu's Yes, in the resident table) answers in the language chosen in the game's Options. Kana means
+  Japanese, hangul Korean, ideographs alone Chinese; Yes / Oui / Ja / Sì / Sí / Sí. / Sim the European languages. The engine's
+  culture isn't used: it follows Windows or the launcher, not the game's option (the option is byte 0x42 of the
+  common and device saves). `ui_language` in `settings.txt` (auto, en, ja) can force one. English never looks a word up,
+  so the game in English shows exactly 1.0.3's text.
+- **The game's own words,** fetched by key in the player's language (every language the game has gets them). The
+  Japanese column is what the vanilla Japanese table holds for the key, and is used as written only when the key gives
+  nothing usable (not UTF-8, markup left, wider than 24):
+
+  | English | Japanese | Key |
+  | --- | --- | --- |
+  | Difficulty | 難易度 | `$minigame_soldierformation_Level` (a minigame's; the Options' 0002_0000 is ゲームの難易度) |
+  | Easy / Normal / Hard | EASY / NORMAL / HARD | `$menu_options_0002_0010` / `_0011` / `_0012` |
+  | Dynamic | ADVANCED | `$menu_options_0002_0034` (the Options' difficulty; 0018 is the minimap's Dynamic) |
+  | None | なし | `$menu_options_gameplay_areamap_navi_type_none` (Italian's is "Non visualizzare", so Italian keeps None) |
+  | Apply | 決定 | `$menu_button_guide_00_120_000` ("<button=decide> Confirm", the tag dropped) |
+  | Cancel | キャンセル | `$sys_confirm_window_cancel_button` |
+  | Back | 戻る | `$menu_button_guide_00_130_001` ("<button=cancel> Back", the tag dropped) |
+  | Hidden (meter) | 表示しない | `$menu_options_0002_0020` (the Options' Hide) |
+  | Humans / Machines / Beasts / Anomalies | 人間 / 機械 / 生物 / 人工生命 | `$menu_Libra_0010_0000` to `_0003` (Assess: Human, Mechanical, Biological, Artificial: the same EnemyCategory 1-4 as our kinds) |
+  | the simulator's tabs | 召喚獣, 討伐解析, エリア解析, 生態解析, チャレンジ, レジェンド; 基礎試験, 応用試験 | `$menu_Colosseum_group_vr_01` to `_06`, `$menu_Colosseum_group_NIBLSvr_01`, `_02` (Shinra Manor, after our 神羅屋敷:) |
+  | Round N | BATTLE N | `$menu_Colosseum_SystemWord_BattleRoundCount` ("Round #<count=0>"; `<nbsp>` read as a space; Italian's has no word, so Italian keeps Round N) |
+
+  The keys were read offline in the vanilla resident tables of all eleven languages (`Text/<lang>/Resident_TxtRes`,
+  key/text FString pairs) and each gives a usable word in every language but the two noted. Run through the real
+  tables, every language's main, list and round windows stay valid UTF-8 within the 44-character rows.
+- **Ours** (`ours = true` in `ui_text.WORDS`, for a native speaker to check): Mode モード, Opponent 1 敵1, Number 体数,
+  Round バトル (the simulator's own word for a round), Behaviour 敵の行動 (Passive 攻撃しない, Aggressive 攻撃する,
+  Healing 回復練習), Meter メーター (Damage 与ダメージ, Tanking 被ダメージ, Healing 回復量), Clear meter メーターをクリア,
+  Reset stagger バーストをリセット (the game calls stagger バースト), Respawn 敵を再出現, Mode values 敵を指定 / コースのバトル,
+  Summons and others 召喚獣・その他 (the game's fifth Assess kind is Unreadable), Custom Training カスタムトレーニング,
+  Shinra Manor 神羅屋敷, and the texts: Stage: ステージ:, the prompt 設定を変えて「決定」で反映, ": kind of enemy" ": 敵の種類",
+  "Round: simulator tab" "バトル: シミュレーターのタブ", Now: 現在:, " (larger stage)" " (広いステージ用)", Needs a larger
+  stage than X 「X」より広いステージが必要, Wave cleared in ウェーブクリア:, Last wave cleared in 前回のウェーブクリア:,
+  At most N X Xは同時にN体まで, X can't fight beside Y XとYは同時に出せません. Every word of ours is at most 30 half-width
+  wide (a row holds about 30 in Japanese); `tests/ui/lang_test.lua` checks. Other languages get the game's words and
+  English for ours.
+- **Not yet translated** (follow-ups): the meters panel (its labels, key hints and "Pad: LB+RB, then Meters"), the
+  course's title and description in the simulator's list (`ct_course_text.lua`), stage names (Simulator Stages), the
+  tags Custom Training adds to two opponents the game names alike ("(Scimitar)"), and Custom Training's own panel
+  (`ct_panel_model.lua`, shown only without this menu).
+
 ### The interface with Custom Training
 
 `ui` calls Custom Training's `ct_api` (on `ws/custom-training`): `state()`, `lists()` and `apply(changes)`. In the

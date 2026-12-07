@@ -29,7 +29,10 @@ local DIFFICULTY_NAME = { [0] = "easy", [1] = "normal", [2] = "hard", [3] = "dyn
 
 -- deps: game (ct_game), catalogue (ct_catalogue), settings (table, changed in place), save_settings(), log(),
 -- clock() -> seconds; optional: meters ({ state(), act(name) }: the meters part, or its file bridge),
--- panel_blocked() -> true while the panel must not open (ct_panel = off, or the ui part's own menu is there)
+-- panel_blocked() -> true while the panel must not open (ct_panel = off, or the ui part's own menu is there);
+-- diagnostics (default true): the development record (self.status for ct-state.json, and the damage-source counts
+-- it holds). false on a player's install, where nothing reads it: its damage-source searches are FindAllOf calls,
+-- ~0.2 s each on the game thread, every 2 s in a course and several at each opponent change.
 function M.new(deps)
     local self = {
         game = deps.game, catalogue = deps.catalogue, settings = deps.settings, log = deps.log,
@@ -40,11 +43,14 @@ function M.new(deps)
         active = false, pending = {}, stale = {}, names = {}, by_id = {}, by_spec = {}, unspawnable = {},
         menu_requested = false, gone_since = nil,
         difficulty_saved = nil, status = {}, input = input_module.new(), all_keys = input_module.all_keys(),
+        diagnostics = deps.diagnostics ~= false,
     }
     for _, o in ipairs(self.catalogue.opponents) do self.by_id[o.id] = o; self.by_spec[o.spec] = o end
-    self.rounds_by_id, self.misses, self.air = {}, {}, {}
+    self.rounds_by_id, self.misses, self.air, self.stays = {}, {}, {}, {}
     -- Flyers keep their height: the opponents the tables mark aerial in a vanilla round (catalogue air).
     for _, o in ipairs(self.catalogue.opponents) do if o.air then self.air[o.chara or o.spec] = true end end
+    -- Out of their own hole, which stays at the spawn spot (Mu, Mi): by family, as the game reports another spec.
+    for _, o in ipairs(self.catalogue.opponents) do if o.stays then self.stays[M.family(o.chara or o.spec)] = true end end
     for _, c in ipairs(self.catalogue.courses or {}) do
         for _, r in ipairs(c.rounds) do self.rounds_by_id[r.id] = { course = c, round = r } end
     end
@@ -143,6 +149,22 @@ function M.assign(members, waves)
         end
         if not m.slot then return nil, "more enemies than the territory's " .. SLOTS .. " waves" end
     end
+    -- A mount's rider (catalogue rides) is spawned from a wave of its own, beside the mount.
+    for _, m in ipairs(members) do
+        m.rider_slots = nil
+        for i in ipairs(m.rides or {}) do
+            for slot = 0, SLOTS - 1 do
+                if not used[slot] then
+                    m.rider_slots = m.rider_slots or {}
+                    m.rider_slots[i], used[slot] = slot, true
+                    break
+                end
+            end
+            if not (m.rider_slots and m.rider_slots[i]) then
+                return nil, "more enemies than the territory's " .. SLOTS .. " waves"
+            end
+        end
+    end
     return { members = members, fixed = fixed }
 end
 
@@ -153,7 +175,7 @@ local function group_members(self, ids, named)
         local m = by[id]
         if not m then
             m = { key = id, template = id, as = id, count = 0, level = o.level, chara = o.chara or o.spec, home = o.home or {},
-                  name = named and self:name(o) or nil }
+                  name = named and self:name(o) or nil, rides = o.rides }
             by[id] = m
             members[#members + 1] = m
         end
@@ -210,7 +232,8 @@ function M:setup()
                 if m then
                     m.count = m.count + mob[2]
                 else
-                    m = { key = mob[1], template = mob[1], count = mob[2], level = mob[3], chara = mob[4], as = mob[5], home = {} }
+                    m = { key = mob[1], template = mob[1], count = mob[2], level = mob[3], chara = mob[4], as = mob[5], home = {},
+                          rides = (self.by_id[mob[5]] or {}).rides }
                     by[mob[1]] = m
                     members[#members + 1] = m
                 end
@@ -476,7 +499,7 @@ end
 -- The damage sources shown at a change (the old fight's), by name: what is left of them afterwards is counted.
 function M:shown_now()
     local set = {}
-    if self.game.shown_damage_sources then
+    if self.diagnostics and self.game.shown_damage_sources then
         for _, name in ipairs(self.game.shown_damage_sources()) do set[name] = true end
     end
     return set
@@ -492,7 +515,7 @@ function M:retire(e, now)
     self.retired_at[e.key] = now or self.clock()
     self.game.hold(e.actor, true)
     if self.game.untarget then self.game.untarget(e.actor) end
-    if self.game.owned_damage_sources then
+    if self.diagnostics and self.game.owned_damage_sources then
         self.watch_ds = self.watch_ds or {}
         local owned = self.game.owned_damage_sources(e.actor)
         for _, name in ipairs(owned) do self.watch_ds[name] = true end
@@ -512,9 +535,24 @@ end
 
 local REMOVE_AGAIN_SECONDS = 10 -- a removal asked for and not done by then is asked again
 
--- The families of what the setup brings: its members' and the adds and waves its scripts start.
-local function setup_families(setup)
+-- Riders (catalogue brings): the model families its members' mounts seat on themselves, Odin on Sleipnir and the
+-- Devil Rider's bandit. The mount brings its rider; the rider is no member, but it is no old opponent's add either,
+-- and it is left where the mount seats it. Both were lost (player report 2026-12-06, "Odin has nothing but a horse";
+-- gimmicks/SU2015_00_Sleipnir_Standard_00-fight.jpg): the 8 s after a change took the rider for the replaced
+-- opponent's add and stashed it, and placing put it down on the floor.
+function M:riders(setup)
+    local set = {}
+    for _, m in ipairs(setup.members) do
+        local o = self.by_id[m.as]
+        for _, f in ipairs(o and o.brings or {}) do set[f] = true end
+    end
+    return set
+end
+
+-- The families of what the setup brings: its members' and the adds and waves its scripts start, and their riders.
+local function setup_families(setup, riders)
     local fam = {}
+    for f in pairs(riders or {}) do fam[f] = true end
     for _, m in ipairs(setup.members) do fam[M.family(m.chara)] = true end
     for _, f in pairs(setup.fixed or {}) do
         local id = tostring(f.template):gsub("^mobcolvr_", "")
@@ -534,6 +572,7 @@ function M:keep_up(enemies, now, depth)
     end
     enemies = alive
     local setup = self:setup()
+    local riders = self:riders(setup)
     -- How long removal takes: an enemy asked to go, until it is gone from the battle.
     if self.removed_at then
         local here = {}
@@ -551,7 +590,7 @@ function M:keep_up(enemies, now, depth)
     -- Adds an old opponent's scripts start while it is being replaced: retired too (a Flan of Phoenix's after a change
     -- to Titan, 2026-11-21).
     if self.change_at and now - self.change_at < LATE_ADDS_SECONDS then
-        local fam = setup_families(setup)
+        local fam = setup_families(setup, riders)
         for _, e in ipairs(enemies) do
             if not self.stale[e.key] and not fam[e.spec] and not (self.kept_at_change or {})[e.key] then
                 self:retire(e, now)
@@ -592,14 +631,18 @@ function M:keep_up(enemies, now, depth)
     end
     self.seen = {}
     for _, e in ipairs(enemies) do self.seen[e.key] = true end
-    self:place(enemies, now, taken)
+    self:place(enemies, now, taken, riders)
+    self:seat_riders(enemies, members, of)
 
     local pending_n = {}
     for _, m in ipairs(members) do pending_n[m.key] = #self.pending[m.key] end
     local todo = plan.group(enemies, members, of, pending_n, self.stale, self.anchor_present, setup.whole)
-    -- A round comes back only once everything in it is dead, its reinforcements and adds too.
+    -- A round comes back only once everything in it is dead, its reinforcements and adds too; a rider whose mount has
+    -- fallen does not hold it back (it goes when the new mount brings its own).
     local others_alive = 0
-    for _, e in ipairs(enemies) do if not self.stale[e.key] and not taken[e.key] then others_alive = others_alive + 1 end end
+    for _, e in ipairs(enemies) do
+        if not self.stale[e.key] and not taken[e.key] and not riders[e.spec] then others_alive = others_alive + 1 end
+    end
     if setup.round and others_alive > 0 then todo.spawn = {} end
     -- Manual mode (ct_auto = off, for testing): enemies are held, nothing is spawned or removed.
     if self.settings.auto == "off" then todo = { spawn = {}, remove = {} } end
@@ -648,9 +691,10 @@ function M:keep_up(enemies, now, depth)
         -- Every new set after a setup's first is a "wave" event (meters show the number); the first comes with "start"
         -- or "change".
         if not first then self.emit("wave", extra) end
-        -- A group's adds left from the cleared wave go: they come back with the new one.
-        if not setup.round then
-            for _, e in ipairs(enemies) do if not taken[e.key] then self:retire(e, now) end end
+        -- A group's adds left from the cleared wave go: they come back with the new one. So does a round's rider left
+        -- from it: the new mount brings its own.
+        for _, e in ipairs(enemies) do
+            if not taken[e.key] and (not setup.round or riders[e.spec]) then self:retire(e, now) end
         end
     end
     -- A Respawn's old set goes only once the new wave has started: the "wave" event comes first, so the meters can
@@ -666,7 +710,7 @@ function M:keep_up(enemies, now, depth)
         local n = todo.spawn[m.key] or 0
         if n > 0 and (asked >= want + MAX_EXTRA or others >= OTHERS_MAX or not self:slots_ready()) then n = 0 end
         for _ = 1, n do
-            local slot = self:load_member(setup, m)
+            local slot, riders = self:load_member(setup, m)
             if not slot then
                 -- With the built-in slots only, for good: given up, so the course falls back to one that can come.
                 if self:slots_final() and (depth or 0) < 3 then
@@ -674,6 +718,13 @@ function M:keep_up(enemies, now, depth)
                     return self:keep_up(enemies, now, (depth or 0) + 1)
                 end
                 break
+            end
+            -- Its rider from its own wave, with the mount, as the game's own rounds list both (Odin_Standard and
+            -- Sleipnir_Standard): the mount does not bring its rider (2026-12-06 game check: Sleipnir came alone).
+            -- Spawned so, in either order, the rider stands on the floor on his own HP; M:seat_riders puts him on it.
+            for _, r in ipairs(riders or {}) do
+                local rnames = self.game.spawn_wave(self.catalogue.territory, r[1])
+                self.log("spawn\trider " .. r[2] .. "\tslot " .. r[1] .. "\t" .. table.concat(rnames or {}, ","))
             end
             local names = self.game.spawn_wave(self.catalogue.territory, slot)
             table.insert(self.pending[m.key], now)
@@ -817,8 +868,10 @@ function M:place_one(e, live, ignore, p)
 end
 
 -- members: the set of keys that are the setup's own (spaced); the others (adds) are only put on the floor, where
--- their summoner put them.
-function M:place(enemies, now, members)
+-- their summoner put them. riders: the families the members' mounts seat on themselves (M:riders), left alone: on
+-- the floor they would be off their mount. They count as placed, so Passive holds them with their mount. So do the
+-- catalogue's stays (Mu), left where the game spawned them, at their hole.
+function M:place(enemies, now, members, riders)
     if not (self.game.location and self.game.move_to) then return end
     self.placed = self.placed or {}
     local live, spaced, ignore = {}, {}, {}
@@ -838,7 +891,14 @@ function M:place(enemies, now, members)
     for _, e in ipairs(live) do
         local p = self.placed[e.key]
         if not p then p = { at = now, tries = 0 }; self.placed[e.key] = p end
-        if p.tries < PLACE_TRIES and now - p.at >= p.tries * 0.5 then
+        if riders and riders[e.spec] and not (members and members[e.key]) then
+            if p.tries == 0 then self.log("rider	" .. e.key .. "	" .. tostring(e.full_spec) .. "	left on its mount") end
+            p.tries, p.rider = PLACE_TRIES, true
+        elseif self.stays[e.spec] then
+            -- Out of its own hole at the spawn spot (Mu): moved, it is off its hole, which stays there.
+            if p.tries == 0 then self.log("stays\t" .. e.key .. "\tat its hole") end
+            p.tries = PLACE_TRIES
+        elseif p.tries < PLACE_TRIES and now - p.at >= p.tries * 0.5 then
             p.tries = p.tries + 1
             self:size_of(e, p)
             local others = party
@@ -858,6 +918,35 @@ function M:place(enemies, now, members)
         end
     end
     self:catch_party()
+end
+
+-- Seating (2026-12-06 game check): a rider spawned from its own wave stands on the floor beside its mount on its own
+-- HP; the vanilla round has him on the mount. Each mount of the setup whose catalogue entry has a seat gets one new
+-- rider of its family (brings), once: what the game does with him later (Odin's own moves) is left to it.
+function M:seat_riders(enemies, members, of)
+    if not self.game.seat then return end
+    self.seated = self.seated or {}
+    local used = {}
+    for _, mount_key in pairs(self.seated) do used[mount_key] = true end
+    for _, m in ipairs(members) do
+        local o = self.by_id[m.as]
+        if o and o.seat and o.brings then
+            local family = {}
+            for _, f in ipairs(o.brings) do family[f] = true end
+            for _, mount in ipairs(of[m.key] or {}) do
+                if not used[mount.key] then
+                    for _, r in ipairs(enemies) do
+                        if family[r.spec] and not self.stale[r.key] and not self.seated[r.key] then
+                            local ok = self.game.seat(r.actor, mount.actor, o.seat)
+                            self.seated[r.key], used[mount.key] = mount.key, true
+                            self.log("seat\t" .. r.key .. "\ton " .. mount.key .. "\t" .. o.seat .. "\t" .. tostring(ok))
+                            break
+                        end
+                    end
+                end
+            end
+        end
+    end
 end
 
 -- A party member more than 5 m below the arena's floor has fallen through it: back on the floor where the course
@@ -947,7 +1036,8 @@ function M:slots_final()
     return self.slots == "base" and ((self.slot_retries or 0) >= SLOT_RETRIES or not native("CustomTrainingFindWaves"))
 end
 
--- Writes the setup's fixed waves (a round's own, a member's adds) and member m's own wave; returns the wave to start.
+-- Writes the setup's fixed waves (a round's own, a member's adds), member m's own wave and its riders' waves; returns
+-- the wave to start and the riders' waves to start beside it ({ { slot, template } }).
 function M:load_member(setup, m)
     if self.slots ~= "found" then
         local i = self:base_index(m.template)
@@ -959,7 +1049,13 @@ function M:load_member(setup, m)
                 self.log("spawn\tno slot for " .. m.template .. " (the wave row was not found: only the 16 built-in opponents)")
             end
         end
-        return i
+        -- Only a rider that is one of the 16 built-in opponents can come with it from its own slot.
+        local riders = {}
+        for _, t in ipairs(m.rides or {}) do
+            local r = self:base_index(t)
+            if r then riders[#riders + 1] = { r, t } end
+        end
+        return i, riders
     end
     local set = native("CustomTrainingSetWave")
     for slot, f in pairs(setup.fixed) do
@@ -970,7 +1066,19 @@ function M:load_member(setup, m)
     local ok, done = pcall(set, m.slot, index or 0, 0, m.level)
     if not (ok and done) then self.log("spawn\tslot " .. m.slot .. " not written for " .. m.template); return nil end
     self.slots_dirty = true
-    return m.slot
+    local riders = {}
+    for i, t in ipairs(m.rides or {}) do
+        local slot = m.rider_slots and m.rider_slots[i]
+        local r = self.game.fname_index(t)
+        local wrote, written = false, false
+        if slot and r then wrote, written = pcall(set, slot, r, 0, m.level) end
+        if wrote and written then
+            riders[#riders + 1] = { slot, t }
+        else
+            self.log("spawn\trider " .. t .. " not written (slot " .. tostring(slot) .. ")")
+        end
+    end
+    return m.slot, riders
 end
 
 function M:restore_slots()
@@ -1306,6 +1414,11 @@ function M:tick()
         local hp, max = self.game.hp(anchor.actor)
         if hp and max and max > 0 and hp < max then self.game.refill(anchor.actor) end
         self.game.hold(anchor.actor, true)
+    end
+    -- The rest is the development record only (ct-state.json): nothing else reads it.
+    if not self.diagnostics then
+        self.party_members = nil
+        return true
     end
     local o = self:opponent()
     local setup = self:setup()

@@ -1,5 +1,10 @@
 -- The panel's settings and controls, without the game (tested offline): settings.txt (keys meters_), which meter is
 -- shown, whether the panel is shown, and the actions a key, Custom Training's menu or a command asks for.
+--
+-- Shown or hidden (1.0.4): F8 and the menu's Meter row (Hidden) hide the panel until the game closes, across courses,
+-- give-ups and Rechallenges; every game starts with it shown, unless meters_start_hidden = on. Nothing is written.
+-- Until 1.0.3 the choice was saved as meters_visible, so a panel hidden once stayed hidden in every later game (a
+-- Japanese player, who couldn't read the English menu, lost it that way). That old line is ignored now.
 local M = {}
 M.__index = M
 
@@ -11,14 +16,17 @@ M.FOR_BEHAVIOUR = { passive = "damage", aggressive = "taken", healing = "heal" }
 
 M.DEFAULTS = {
     x = 48, y = 48,                 -- 1920x1080 units from the top left
-    visible = "on",                 -- the last show/hide choice, kept for the next course
+    start_hidden = "off",           -- on: every game starts with the panel hidden
     next_key = "F9", clear_key = "F5", stagger_key = "F6", toggle_key = "F8",
     window = 5,                     -- seconds for "Last 5 seconds"
     linger = 8,                     -- seconds the last numbers stay after the course ends
     json = "on",                    -- meters.json beside the mod
 }
 local NUMBERS = { x = { 0, 1800 }, y = { 0, 1000 }, window = { 1, 60 }, linger = { 0, 60 } }
-local SWITCHES = { visible = true, json = true }
+local SWITCHES = { start_hidden = true, json = true }
+-- Keys of earlier versions, ignored and dropped when the settings are written: meters_visible (until 1.0.3, the last
+-- show/hide choice, saved by F8).
+M.RETIRED = { visible = true }
 local KEYS = { next_key = true, clear_key = true, stagger_key = true, toggle_key = true }
 
 function M.parse(text)
@@ -47,7 +55,9 @@ function M.render(s, previous)
     local lines, seen = {}, {}
     for line in (previous or ""):gmatch("[^\r\n]+") do
         local key = line:match("^%s*meters_([%w_]+)%s*=")
-        if key and M.DEFAULTS[key] ~= nil then
+        if key and M.RETIRED[key] then
+            -- dropped
+        elseif key and M.DEFAULTS[key] ~= nil then
             if not seen[key] then lines[#lines + 1] = "meters_" .. key .. " = " .. tostring(s[key]); seen[key] = true end
         else
             lines[#lines + 1] = line
@@ -109,7 +119,7 @@ function M.place(settings, bm)
 end
 
 function M.new(settings)
-    return setmetatable({ settings = settings, meter = "damage", visible = settings.visible == "on" }, M)
+    return setmetatable({ settings = settings, meter = "damage", visible = settings.start_hidden ~= "on" }, M)
 end
 
 local function index_of(meter)
@@ -124,8 +134,8 @@ function M:follow(behaviour)
 end
 
 -- One action: "next", "prev", "clear", "stagger", "toggle", "show", "hide", "meter=damage|taken|heal".
--- Returns what the caller must do in the game ("clear", "stagger", "save" when the shown/hidden choice changed), or
--- nil, and whether the action was understood.
+-- Returns what the caller must do in the game ("clear", "stagger"), or nil, and whether the action was understood.
+-- Showing and hiding change only this game's panel (nothing is saved).
 function M:act(action)
     action = tostring(action or ""):match("^%s*(.-)%s*$")
     if action == "next" or action == "prev" then
@@ -142,10 +152,8 @@ function M:act(action)
     if action == "clear" or action == "stagger" then return action, true end
     if action == "toggle" or action == "show" or action == "hide" then
         local visible = (action == "show") or (action == "toggle" and not self.visible)
-        if visible == self.visible then return nil, true end
         self.visible = visible
-        self.settings.visible = visible and "on" or "off"
-        return "save", true
+        return nil, true
     end
     return nil, false
 end
