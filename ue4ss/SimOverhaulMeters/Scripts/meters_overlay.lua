@@ -12,6 +12,13 @@
 --   one row per character: colour chip, name, per second, total, and a share bar under it
 --   note (what the rows can't say)
 --   key hints (keyboard), where the pad controls are
+--
+-- Fonts (1.0.6, docs/workstreams/meters.md "Fonts"): the TextBlocks keep the engine's Roboto, whose composite font
+-- falls back to DroidSansFallback for kana and kanji, so Japanese draws (seen 2026-12-03: "セフィロスＶＲ" in the
+-- subtitle). The game's own UI fonts are UEndFont bitmap fonts that only the game's EndTextBlock draws.
+-- meters_font = game (or auto in a Japanese game) makes each text an EndTextBlock with the game's JP system font
+-- instead: untested in the game (an EndTextBlock built at runtime drew nothing in 2026-11, perhaps for want of a font),
+-- so off by default.
 local M = {}
 
 local WIDTH, PAD = 404, 18
@@ -30,6 +37,14 @@ local RIGHT = 2                                       -- ETextJustify
 local TABS, STATS, ROWS = 3, 6, 5
 local TAB_W = 96
 local NAME_W, RATE_W, TOTAL_W = 150, 92, 110
+-- The game's fonts (meters_font = game): UEndFont objects and the EndTextBlock that draws them. AllFonts_C holds one
+-- EndTextBlock per font (Small, Normal, Large...) with the font set: the copy's template when it is loaded.
+M.GAME_TEXT_CLASS = "/Script/EndGame.EndTextBlock"
+M.GAME_FONT_DIR = "/Game/Menu/Resident/Font/JP/"
+M.GAME_TEMPLATE = "/Game/Menu/Resident/System/AllFonts.AllFonts_C:WidgetTree.Normal"
+
+local text_ok, words = pcall(require, "meters_text")
+local view_ok, view_module = pcall(require, "meters_view")
 
 local ui = nil
 
@@ -83,7 +98,38 @@ local function add_image(self, resource, margin, tint)
     return { widget = image, slot = slot, color = tint or WHITE }
 end
 
+-- A text in the game's own font, or nil (then the engine's).
+local function add_game_text(self, size, color, justify)
+    local fonts = self.game_fonts
+    local font = size >= 24 and fonts.large or size >= 16 and fonts.normal or fonts.small
+    local text = safe(function()
+        if fonts.template then
+            return StaticConstructObject(fonts.class, self.tree, new_name(self, "GameText"), 0, 0, false, false,
+                fonts.template)
+        end
+        return StaticConstructObject(fonts.class, self.tree, new_name(self, "GameText"))
+    end)
+    if not valid(text) then return nil end
+    local ok = pcall(function()
+        text:SetFont(font)
+        text:SetColorAndOpacity({ SpecifiedColor = color, ColorUseRule = 0 })
+        text:SetShadowOffset({ X = 2, Y = 1 })
+        text:SetShadowColorAndOpacity(SHADOW)
+        if justify then text:SetJustification(justify) end
+    end)
+    if not ok then return nil end
+    local slot = safe(function() return self.canvas:AddChildToCanvas(text) end)
+    if not slot then return nil end
+    slot:SetAutoSize(false)
+    return { widget = text, slot = slot, color = color, game = true, size = size, justify = justify }
+end
+
 local function add_text(self, size, color, justify)
+    if self.game_fonts then
+        local made = add_game_text(self, size, color, justify)
+        if made then return made end
+        self.game_text_failed = (self.game_text_failed or 0) + 1
+    end
     local text = StaticConstructObject(self.text_class, self.tree, new_name(self, "Text"))
     text.Font.Size = size
     text.Font.TypefaceFontName = FName("Regular")
@@ -93,7 +139,22 @@ local function add_text(self, size, color, justify)
     if justify then text:SetJustification(justify) end
     local slot = self.canvas:AddChildToCanvas(text)
     slot:SetAutoSize(false)
-    return { widget = text, slot = slot, color = color }
+    return { widget = text, slot = slot, color = color, size = size, justify = justify }
+end
+
+-- The game's fonts for this panel, or nil: wanted with meters_font = game, or auto in a Japanese game.
+local function game_fonts(settings)
+    local mode = settings.font
+    if not (mode == "game" or (mode == "auto" and text_ok and words.japanese())) then return nil end
+    local function font(name) return find(M.GAME_FONT_DIR .. name .. "." .. name) end
+    local fonts = { class = find(M.GAME_TEXT_CLASS), small = font("SystemFontSmall"), normal = font("SystemFontNormal"),
+                    large = font("SystemFontLarge"), template = find(M.GAME_TEMPLATE) }
+    if not (fonts.class and fonts.normal) then
+        print("[SimOverhaulMeters] overlay: the game's fonts were not found, the engine's font instead\n")
+        return nil
+    end
+    fonts.small, fonts.large = fonts.small or fonts.normal, fonts.large or fonts.normal
+    return fonts
 end
 
 local function create(settings, world_object)
@@ -112,7 +173,7 @@ local function create(settings, world_object)
     local canvas = StaticConstructObject(find("/Script/UMG.CanvasPanel"), tree, FName("SimOverhaulMetersCanvas"))
     tree.RootWidget = canvas
     local self = { widget = widget, tree = tree, canvas = canvas, text_class = text_class, image_class = image_class,
-        x = settings.x, y = settings.y, count = 0, tabs = {}, stats = {}, rows = {} }
+        x = settings.x, y = settings.y, count = 0, tabs = {}, stats = {}, rows = {}, game_fonts = game_fonts(settings) }
 
     -- Everything is made up front and collapsed when not needed. Drawn in this order, back to front.
     self.panel = add_image(self, sprite("U_Status_Base_01"), { Left = 0, Top = 0.3, Right = 0, Bottom = 0.3 },
@@ -136,6 +197,12 @@ local function create(settings, world_object)
     self.note = add_text(self, 12, DIM)
     self.hint = add_text(self, 12, FAINT)
     self.pad_hint = add_text(self, 12, FAINT)
+    -- The fonts were for making the texts only: nothing is kept past this call (crash-220).
+    if self.game_fonts then
+        print(string.format("[SimOverhaulMeters] overlay: the game's font%s, %d text(s) in the engine's font\n",
+            self.game_fonts.template and " (AllFonts template)" or "", self.game_text_failed or 0))
+    end
+    self.game_fonts = nil
     widget:AddToViewport(1000)
     widget:SetVisibility(VISIBLE)
     return self
@@ -164,13 +231,30 @@ local function collapse(item)
     end
 end
 
+-- Other languages than English (view.squeeze): a text wider than its column is narrowed into it, down to
+-- meters_view.SQUEEZE of its width (meters_view has already cut anything that would need more), from the side it is
+-- justified to. English is never narrowed.
+local function squeeze(item, value, w)
+    local scale = 1
+    local est = view_ok and view_module.panel_width(value, item.size or 15) or 0
+    if est > w then scale = math.max(view_module.SQUEEZE, w / est) end
+    if item.scale == scale or (item.scale == nil and scale == 1) then return end
+    local ok = pcall(function()
+        item.widget:SetRenderTransformPivot({ X = item.justify == RIGHT and 1 or 0, Y = 0.5 })
+        item.widget:SetRenderScale({ X = scale, Y = 1 })
+    end)
+    item.scale = ok and scale or 1
+end
+
 local function text(self, item, value, x, y, w, h)
     if value == nil or value == "" then collapse(item); return end
     if item.shown ~= value then
-        item.widget:SetText(FText(value))
+        -- EndTextBlock:SetText takes a string; a plain TextBlock takes FText.
+        if item.game then item.widget:SetText(value) else item.widget:SetText(FText(value)) end
         item.shown = value
     end
     place(self, item, x, y, w, h)
+    if self.squeeze then squeeze(item, value, w) end
 end
 
 local function tint(item, color, is_text)
@@ -182,6 +266,7 @@ local function tint(item, color, is_text)
 end
 
 local function draw(self, view)
+    self.squeeze = view.squeeze == true
     local y = 10
     for i = 1, TABS do
         local tab = view.tabs[i]
@@ -214,9 +299,10 @@ local function draw(self, view)
     end
     if #view.rows > 0 then
         y = y + 8
-        text(self, self.head_name, "By character", PAD, y, NAME_W, 18)
-        text(self, self.head_rate, "per sec", PAD + INNER - TOTAL_W - RATE_W, y, RATE_W, 18)
-        text(self, self.head_total, "total", PAD + INNER - TOTAL_W, y, TOTAL_W, 18)
+        local heads = view.heads or {}
+        text(self, self.head_name, heads.name or "By character", PAD, y, NAME_W, 18)
+        text(self, self.head_rate, heads.rate or "per sec", PAD + INNER - TOTAL_W - RATE_W, y, RATE_W, 18)
+        text(self, self.head_total, heads.total or "total", PAD + INNER - TOTAL_W, y, TOTAL_W, 18)
         y = y + 20
     else
         collapse(self.head_name); collapse(self.head_rate); collapse(self.head_total)
@@ -227,7 +313,7 @@ local function draw(self, view)
             place(self, item.edge, PAD - 1, y + 6, 12, 12)
             tint(item.chip, row.color)
             place(self, item.chip, PAD, y + 7, 10, 10)
-            text(self, item.name, row.name, PAD + 18, y, NAME_W, 22)
+            text(self, item.name, row.label or row.name, PAD + 18, y, NAME_W, 22)
             text(self, item.rate, row.rate, PAD + INNER - TOTAL_W - RATE_W, y, RATE_W, 22)
             text(self, item.total, row.total, PAD + INNER - TOTAL_W, y, TOTAL_W, 22)
             place(self, item.back, PAD + 18, y + 23, INNER - 18, 4)

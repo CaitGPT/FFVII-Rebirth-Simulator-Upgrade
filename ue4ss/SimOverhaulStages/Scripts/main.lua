@@ -5,13 +5,13 @@ local SETTINGS_PATH = MOD_DIR .. "settings.txt"
 local CHOICES_PATH = MOD_DIR .. "stages-choices.txt"
 local LOG_PATH = MOD_DIR .. "stages-log.txt"
 local TICK_MS = 250
-local PICKER_PROMPT = "Choose a stage"
 local PICKER_KEY = "F7"
 
 local stages = require("stages.rules")
 local catalogue = require("stages.data")
 local game = require("stages.game")
 local session_module = require("stages.session")
+local words = require("stages.text") -- the picker's words in the game's language (1.0.6)
 
 -- A development install carries dev.txt in the mod folder; only then is a log file kept. Looked for once, at load:
 -- log lines come from the game thread during a stage's load, and each look was a file open there.
@@ -97,9 +97,9 @@ local function offer(title)
     if not course or #options == 0 then return end
     local labels = {}
     for i, option in ipairs(options) do
-        labels[i] = (i == start and "> " or "") .. option.name
+        labels[i] = (i == start and "> " or "") .. words.option(option, stages.VANILLA)
     end
-    local window = game.open_picker(PICKER_PROMPT, labels)
+    local window = game.open_picker(words.t("prompt"), labels)
     if not window then
         log("picker\tnot opened")
         return

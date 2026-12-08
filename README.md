@@ -119,7 +119,8 @@ Close the game and delete the two mod folders and the three `SimulatorUpgrade_92
 | `meters_next_key`, `meters_clear_key`, `meters_stagger_key`, `meters_toggle_key` | `F9`, `F5`, `F6`, `F8` | the meters' keys |
 | `meters_x`, `meters_y` | placed for you | where the meters panel sits, on a 1920x1080 screen |
 | `meters_start_hidden` | `off` | `on`: every game starts with the meters panel hidden (F8 hides it until the game closes) |
-| `ui_language` | `auto` | the settings menu's language: `auto` follows the game's text language; `en` or `ja` |
+| `meters_font` | `engine` | the meters panel's font: `engine` (as before), `game` (the game's menu font), `auto` (the game's in Japanese) |
+| `ui_language` | `auto` | the mod's language: `auto` follows the game's text language; `en` or `ja` |
 
 Restart the game after editing.
 

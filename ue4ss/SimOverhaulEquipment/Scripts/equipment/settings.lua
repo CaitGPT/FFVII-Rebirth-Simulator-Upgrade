@@ -61,11 +61,13 @@ local PAD_LABELS = {
 -- The hint's text, drawn by the game's own guide text. With the default bindings (F3 and Start, which are the game's
 -- Options action on keyboard and pad) it is the game's Options button tag, so the game draws its own F3 key or Start
 -- button glyph for the device in use. Other bindings: "F5 / View  Equipment", or "F3  Equipment" with the pad off.
+-- The word is in the game's text language (equipment/text.lua, 1.0.6).
 function M.hint_text(settings)
     local pad = settings.pad_button
-    if settings.key == "F3" and pad == "Gamepad_Special_Right" then return "<button=options> Equipment" end
-    if pad == nil or pad == "off" then return settings.key .. "  Equipment" end
-    return settings.key .. " / " .. (PAD_LABELS[pad] or pad) .. "  Equipment"
+    local word = require("equipment.text").t("equipment")
+    if settings.key == "F3" and pad == "Gamepad_Special_Right" then return "<button=options> " .. word end
+    if pad == nil or pad == "off" then return settings.key .. "  " .. word end
+    return settings.key .. " / " .. (PAD_LABELS[pad] or pad) .. "  " .. word
 end
 
 return M

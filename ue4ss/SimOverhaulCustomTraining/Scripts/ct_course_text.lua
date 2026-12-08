@@ -17,6 +17,18 @@ M.NAMES = {
 -- Set by main.lua to its debug trace (key, message).
 M.trace = function() end
 
+-- The words in the game's text language (1.0.6; ct_text.lua): the course's title and description as shown. English
+-- is NAMES. Every title written is remembered, so mode_of knows it in any language.
+local text_ok, words = pcall(require, "ct_text")
+local WORD = { title = "title", flavor = "flavor" }
+local written = {}
+function M.text(mode, field)
+    local english = M.NAMES[mode] and M.NAMES[mode][field]
+    if not english then return nil end
+    if mode ~= "Custom" or not text_ok or words.english() then return english end
+    return words.t(WORD[field]) or english
+end
+
 local TITLE = "^%$menu_Colosseum_CourseTitle_COL99_SimOverhaul_CT_(%a+)$"
 local FLAVOR = "^%$menu_Colosseum_CourseFlavor_COL99_SimOverhaul_CT_(%a+)$"
 
@@ -37,7 +49,7 @@ function M.mode_of(text)
     for key, names in pairs(M.NAMES) do
         if text == names.title then return key end
     end
-    return nil
+    return written[text]
 end
 
 -- Widgets the menu's hooks reported, kept only for the next few passes:
@@ -84,7 +96,8 @@ local function replace(block)
     local mode, field = text:match(TITLE), "title"
     if not M.NAMES[mode] then mode, field = text:match(FLAVOR), "flavor" end
     if M.NAMES[mode] then
-        local wanted = M.NAMES[mode][field]
+        local wanted = M.text(mode, field)
+        if field == "title" then written[wanted] = mode end
         -- EndTextBlock:SetText takes a string; a plain TextBlock takes FText.
         local ok, err = pcall(function() block:SetText(wanted) end)
         if not ok then

@@ -79,7 +79,14 @@ local state = { active = true, group = { "o2" }, behaviour = "healing", difficul
 local ja = text.new("ja", lookup)
 local m = model.new(lists, state, { meter = "damage", visible = false }, { respawn = true, text = ja })
 local w = m:window()
-assert(w.body == "カスタムトレーニング\nウェーブクリア: 1:23\nステージ: Junon\n<button=decide> 設定を変えて「決定」で反映", w.body)
+assert(w.body == "カスタムトレーニング\nウェーブクリア: 1:23\nステージ: ジュノン\n<button=decide> 設定を変えて「決定」で反映", w.body)
+-- The stage's name is the game's place name (Stages' words, 1.0.6): ours when the game has no answer, as here; the
+-- game's by key when it has one; a name Stages doesn't know as Custom Training sent it.
+assert(ja:stage("Junon") == "ジュノン" and ja:stage("Somewhere") == "Somewhere")
+JA["$map2550"] = "ギ族の洞窟（ゲーム）"
+assert(ja:stage("Cave of the Gi") == "ギ族の洞窟（ゲーム）")
+JA["$map2550"] = nil
+assert(text.new("en", lookup):stage("Cave of the Gi") == "Cave of the Gi", "English: the name as sent")
 local want = { "敵を再出現", "モード:   敵を指定", "敵1:   ズー", "敵2:   なし", "敵3:   なし", "敵の行動:   回復練習",
                "難易度:   ADVANCED", "メーター:   表示しない", "メーターをクリア", "バーストをリセット", "決定", "キャンセル" }
 for i, row in ipairs(want) do assert(w.options[i] == row, i .. ": " .. tostring(w.options[i])) end

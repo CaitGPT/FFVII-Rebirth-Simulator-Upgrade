@@ -75,6 +75,7 @@ local bm = controls_module.battle_meters(read(bm_dir .. "Scripts" .. SEP .. "mai
     controls_module.mod_enabled(read(MODS_DIR .. "mods.txt"), "BattleMeters", read(bm_dir .. "enabled.txt") ~= nil))
 local panel = {}
 panel.x, panel.y, panel.why = controls_module.place(settings, bm)
+panel.font = settings.font   -- meters_font: the engine's font, the game's, or the game's in Japanese
 api.bind(controls)
 local tracker = Tracker.new(settings.window)
 local course = Course.new()

@@ -10,13 +10,15 @@ from lupa import lua54
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "ue4ss" / "SimOverhaulCustomTraining" / "Scripts"
+SHARED = ROOT / "ue4ss" / "SimOverhaulUI" / "Scripts"
 TESTS = pathlib.Path(__file__).resolve().parent
 
 
 def main() -> int:
     lua = lua54.LuaRuntime(unpack_returned_tuples=True)
     check = lua.eval("function(src, name) local f, e = load(src, name); return f ~= nil, e end")
-    lua.execute(f'package.path = "{SCRIPTS.as_posix()}/?.lua;" .. package.path')
+    # The UI part's su_lang.lua and game_lang.lua: every part's words in the game's language (1.0.6).
+    lua.execute(f'package.path = "{SCRIPTS.as_posix()}/?.lua;{SHARED.as_posix()}/?.lua;" .. package.path')
     failures = 0
     for script in sorted(SCRIPTS.glob("*.lua")):
         compiled, error = check(script.read_text(encoding="utf-8"), "@" + script.name)

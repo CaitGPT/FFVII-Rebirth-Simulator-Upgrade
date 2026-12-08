@@ -206,6 +206,16 @@ function M:round_name(name)
     return n and self:round_n(n) or name
 end
 
+-- A stage's name (Custom Training sends the English one) in the language: the game's place name by its key, else our
+-- Japanese (stages/text.lua, the Stages part, holds them, 1.0.6); English, or a stage it doesn't know, as it is.
+function M:stage(name)
+    if self:english() or type(name) ~= "string" then return name end
+    local ok, stages_text = pcall(require, "stages.text")
+    local entry = ok and type(stages_text) == "table" and stages_text.entry(name) or nil
+    if not entry then return name end
+    return self:game(entry.key) or entry[self.lang] or name
+end
+
 -- Texts that take values. Japanese is ours throughout.
 local JA = {
     now = "\n現在: ",

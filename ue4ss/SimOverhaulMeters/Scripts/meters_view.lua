@@ -2,11 +2,23 @@
 -- (course header, timer, key hints, member rows with bars) and Battle Meters' (character colours, Unattributed,
 -- MP rows), as one.
 local controls = require("meters_controls")
+local text = require("meters_text")
 
 local M = {}
 
 M.MAX_ROWS = 5                 -- a party of four at most, plus Unattributed
 M.MAX_SUBTITLE = 44            -- Latin characters (a full-width one counts two); longer setups are cut with "..."
+-- Fitting other languages than English to the panel's fixed columns (1.0.6; English is never cut or narrowed, as
+-- before). Widths in the panel's 1920x1080 units at a font size, as measured in the game (2026-12-03, Japanese,
+-- evidence epic-103-ja/7-meters-subtitle-zoom.png): a Latin character about 0.6 of the size (Roboto), a full-width one
+-- about 1.85 (the engine's CJK fallback draws kana wider than an em). The overlay narrows a text that is still too wide
+-- for its column down to SQUEEZE of its width; what would need more is cut here, at whole characters.
+M.LATIN_EM, M.WIDE_EM = 0.6, 1.85
+M.SQUEEZE = 0.8
+-- The columns (meters_overlay.lua): { font size, width }.
+M.SLOTS = { tab = { 16, 90 }, subtitle = { 13, 368 }, wave = { 13, 368 }, unit = { 14, 202 }, stat = { 15, 250 },
+            head_name = { 12, 150 }, head_rate = { 12, 92 }, head_total = { 12, 110 }, name = { 15, 150 },
+            line = { 12, 368 } }
 
 -- Battle Meters' colours, in its order (meter_view.lua). Black Tifa is drawn with an edge.
 M.CHARACTERS = {
@@ -27,9 +39,11 @@ M.UNATTRIBUTED = "Unattributed"
 local COLOR = {}
 for _, c in ipairs(M.CHARACTERS) do COLOR[c.name] = c.color end
 
-local BIGGEST = { damage = "Biggest hit", taken = "Biggest hit taken", heal = "Biggest heal" }
-local UNIT = { damage = "Damage per second", taken = "Damage taken per second", heal = "Healing per second" }
-local BEHAVIOUR = { passive = "Passive", aggressive = "Aggressive", healing = "Healing" }
+-- Words by name in meters_text (the game's language; English as before).
+local BIGGEST = { damage = "biggest_damage", taken = "biggest_taken", heal = "biggest_heal" }
+local UNIT = { damage = "unit_damage", taken = "unit_taken", heal = "unit_heal" }
+local BEHAVIOUR = { passive = "passive", aggressive = "aggressive", healing = "healing" }
+local TAB = { damage = "tab_damage", taken = "tab_taken", heal = "tab_heal" }
 
 function M.format_number(value)
     local text = tostring(math.floor((value or 0) + 0.5))
@@ -85,23 +99,57 @@ function M.cut(text, room)
     return (text:sub(1, last):gsub("[ \t,]+$", "")) .. "..."
 end
 
+-- Text that fits a column of `room` Latin characters: cut in every language but English, which is never cut.
+-- A text's width in the panel at a font size (rough).
+function M.panel_width(value, size)
+    value = tostring(value or "")
+    if not utf8.len(value) then return #value * M.LATIN_EM * size end
+    local w = 0
+    for _, cp in utf8.codes(value) do w = w + (wide(cp) and M.WIDE_EM or M.LATIN_EM) end
+    return w * size
+end
+
+-- Cut to a width in the panel, whole characters only, with "..." when anything was cut.
+function M.cut_px(value, size, px)
+    if M.panel_width(value, size) <= px then return value end
+    local room = px - M.panel_width("...", size)
+    local w, last = 0, 0
+    for p, cp in utf8.codes(value) do
+        local cw = (wide(cp) and M.WIDE_EM or M.LATIN_EM) * size
+        if w + cw > room then break end
+        w, last = w + cw, utf8.offset(value, 2, p) - 1
+    end
+    return (value:sub(1, last):gsub("[ \t,]+$", "")) .. "..."
+end
+
+-- A text for a column (M.SLOTS): in every language but English, cut to what the overlay can narrow into it.
+local function fit(value, slot)
+    if value == nil or text.english() then return value end
+    local s = M.SLOTS[slot]
+    return M.cut_px(value, s[1], s[2] / M.SQUEEZE)
+end
+M.fit = fit
+
 -- "Bomb ×3, Passive", "Tonberry King, Mindflayer, Bomb, Aggressive", "Brutal: … · Round 1, Healing": Custom Training's
 -- own words for the setup (state().setup: a group's members, copies as "×N", a round by its course), cut to fit, never
 -- the behaviour. Without them (an older Custom Training) the first opponent and the count.
 function M.subtitle(course)
-    if not course or course.active ~= true then return "Custom Training" end
-    local tail = BEHAVIOUR[course.behaviour] and (", " .. BEHAVIOUR[course.behaviour]) or ""
+    if not course or course.active ~= true then return text.t("custom_training") end
+    local tail = BEHAVIOUR[course.behaviour] and text.t("behaviour_tail", { b = text.t(BEHAVIOUR[course.behaviour]) }) or ""
     local name = clean(course.setup)
     if name == "" then
         name = clean(course.name)
         local count = tonumber(course.count)
         if name ~= "" and count and count > 1 then name = name .. " ×" .. count end
     end
-    if name == "" then return "Custom Training" .. tail end
+    if name == "" then return text.t("custom_training") .. tail end
     -- A round keeps its number ("… · Round 1", Custom Training's words): the course name is what gets cut.
     local head, round = name:match("^(.-)([ \t]*\194\183[ \t]*[^ \t]+[ \t]+[0-9]+)$")
     if head and head ~= "" then tail = round .. tail; name = head end
-    return M.cut(name, M.MAX_SUBTITLE - M.text_width(tail)) .. tail
+    if text.english() then return M.cut(name, M.MAX_SUBTITLE - M.text_width(tail)) .. tail end
+    -- Other languages by the panel's widths (a Japanese name is much wider than its count of characters suggests).
+    local size, px = M.SLOTS.subtitle[1], M.SLOTS.subtitle[2]
+    return M.cut_px(name, size, px - M.panel_width(tail, size)) .. tail
 end
 
 -- "Wave 3   Last clear 1:23": Custom Training's waves, nil without them. Only Aggressive has real conditions (owner,
@@ -112,7 +160,9 @@ function M.wave(course)
     if not wave or wave < 1 then return nil end   -- 0: the first spawn is still coming
     local clear = tonumber(course.last_clear)
     if course.behaviour ~= "aggressive" and not clear then return nil end
-    return string.format("Wave %d", wave) .. (clear and ("   Last clear " .. M.format_time(clear)) or "")
+    local line = text.t("wave", { n = string.format("%d", wave) })
+        .. (clear and ("   " .. text.t("last_clear", { time = M.format_time(clear) })) or "")
+    return fit(line, "wave")
 end
 
 -- The rows: the party in battle-slot order (everyone, at 0 too), then anyone else credited, then Unattributed.
@@ -122,7 +172,9 @@ local function rows_of(kind, k, party, elapsed)
         if #rows >= M.MAX_ROWS or listed[name] then return end
         listed[name] = true
         amount = amount or 0
-        rows[#rows + 1] = { name = name, color = COLOR[name] or M.OTHER, total = M.format_number(amount),
+        -- name: the key (English for the party); label: what the panel shows, in the game's language.
+        rows[#rows + 1] = { name = name, label = fit(text.character(name, M.UNATTRIBUTED), "name"),
+            color = COLOR[name] or M.OTHER, total = M.format_number(amount),
             rate = M.format_number(elapsed > 0 and amount / math.max(elapsed, 1) or 0),
             share = k.total > 0 and amount / k.total or 0, amount = amount }
     end
@@ -139,9 +191,9 @@ end
 -- What the rows can't say yet, as a short note under them.
 local function note_of(kind, k, snapshot)
     if kind == "damage" and not k.attributed then
-        return k.total > 0 and "By character: needs the meters helper (native)" or nil
+        return k.total > 0 and fit(text.t("note_native"), "line") or nil
     end
-    if kind == "heal" and not k.attributed then return "Healing shown by who received it" end
+    if kind == "heal" and not k.attributed then return fit(text.t("note_heal"), "line") end
     return nil
 end
 
@@ -151,18 +203,21 @@ function M.build(snapshot, meter, course, settings)
     local k = snapshot.kinds[meter]
     local elapsed = snapshot.elapsed or 0
     local tabs = {}
-    for _, m in ipairs(controls.METERS) do tabs[#tabs + 1] = { text = controls.LABELS[m], current = m == meter } end
+    for _, m in ipairs(controls.METERS) do
+        tabs[#tabs + 1] = { text = fit(text.t(TAB[m]), "tab"), current = m == meter }
+    end
+    local function label(name, values) return fit(text.t(name, values), "stat") end
     local stats = {
-        { string.format("Last %d seconds", settings.window or 5), M.format_number(k.recent) },
-        { "Total", M.format_number(k.total) },
-        { BIGGEST[meter], M.format_number(k.biggest) },
+        { label("last_seconds", { n = string.format("%d", settings.window or 5) }), M.format_number(k.recent) },
+        { label("total"), M.format_number(k.total) },
+        { label(BIGGEST[meter]), M.format_number(k.biggest) },
     }
     if meter == "taken" then
-        stats[#stats + 1] = { "Damage dealt per second", M.format_number(snapshot.kinds.damage.average) }
+        stats[#stats + 1] = { label("dealt_per_second"), M.format_number(snapshot.kinds.damage.average) }
     elseif meter == "heal" then
         local mp = snapshot.kinds.mp and snapshot.kinds.mp.total or 0
-        stats[#stats + 1] = { "MP spent", M.format_number(mp) }
-        stats[#stats + 1] = { "Healing per MP", mp > 0 and M.format_number(k.total / mp) or "-" }
+        stats[#stats + 1] = { label("mp_spent"), M.format_number(mp) }
+        stats[#stats + 1] = { label("heal_per_mp"), mp > 0 and M.format_number(k.total / mp) or "-" }
     end
     local show_rows = meter ~= "damage" or k.attributed == true
     local rows = show_rows and rows_of(meter, k, snapshot.party, elapsed) or {}
@@ -171,14 +226,19 @@ function M.build(snapshot, meter, course, settings)
         timer = M.format_time(elapsed),
         subtitle = M.subtitle(course),
         wave = M.wave(course),
-        unit = UNIT[meter],
+        unit = fit(text.t(UNIT[meter]), "unit"),
         value = M.format_number(k.average),
         stats = stats,
         rows = rows,
         note = note_of(meter, k, snapshot),
-        hint = string.format("%s Meter   %s Clear   %s Stagger   %s Hide", settings.next_key, settings.clear_key,
-            settings.stagger_key, settings.toggle_key),
-        pad_hint = "Pad: LB+RB, then Meters",
+        hint = fit(text.t("hint", { next = settings.next_key, clear = settings.clear_key, stagger = settings.stagger_key,
+            toggle = settings.toggle_key }), "line"),
+        pad_hint = fit(text.t("pad_hint"), "line"),
+        -- Narrow texts wider than their column (not in English).
+        squeeze = not text.english(),
+        -- The rows' column heads.
+        heads = { name = fit(text.t("head_name"), "head_name"), rate = fit(text.t("head_rate"), "head_rate"),
+                  total = fit(text.t("head_total"), "head_total") },
     }
 end
 

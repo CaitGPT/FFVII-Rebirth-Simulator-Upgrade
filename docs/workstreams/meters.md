@@ -218,7 +218,34 @@ own Lua mod, so nothing is counted twice (to check in the game).
 
 `x`, `y` (48, 48; unset, the panel is placed for you), `start_hidden` (off; until 1.0.3 `visible`, saved by F8 and
 now ignored), `next_key` (F9), `clear_key` (F5), `stagger_key` (F6), `toggle_key` (F8),
-`window` (5 s), `linger` (8 s), `json` (on).
+`window` (5 s), `linger` (8 s), `json` (on), `font` (engine; 1.0.6, see Fonts).
+
+## Language (1.0.6)
+
+The panel's words are in `meters_text.lua`, through the UI part's `su_lang.lua` (game_lang, the language from the
+game's "Yes"; `ui_language` forces one). The party's names come from the game (`$menu_partyname_<EPlayerType>_0000`),
+shown as each row's `label`; the English name stays the row's key for colours, counting and `meters.json`. English
+text is never fetched, cut or narrowed, so it is exactly as before.
+
+Widths: the panel's columns are fixed (`meters_view.SLOTS`, size and width in panel units). Measured on a Japanese
+game (Epic 1.003, 2026-11-29 screenshot of the subtitle at size 13): a Latin character is about 0.6 x size wide, a
+full-width one about 1.85 x size (the fallback font draws kana wider than an em), so one full-width character takes
+about three Latin ones. Japanese wider than its column is cut by that measure (whole characters, "..."), allowing
+`SQUEEZE` (0.8): the overlay narrows a text whose estimate is wider than its slot with RenderScale X, down to 0.8.
+
+## Fonts
+
+The panel's TextBlocks keep the engine's default font, `/Engine/EngineFonts/Roboto`. Its composite font falls back to
+`/Engine/EngineFonts/Faces/DroidSansFallback`, so Japanese draws (seen on a Japanese game, 2026-11-29: the subtitle's
+setup in katakana), in a look unlike the game's menus.
+
+The game's menus use UEndFont bitmap fonts drawn only by UEndTextBlock: `/Game/Menu/Resident/Font/JP/SystemFont`
+Small, Normal, Large, XLarge (and 4K variants), LatinFontLarge, DigitFont*, with CN, KR and TW sets beside them (no US
+set: the JP set draws English too). `/Game/Menu/Resident/System/AllFonts` (AllFonts_C) holds one EndTextBlock per
+font. An EndTextBlock made from nothing drew nothing in an earlier test; one copied from a template in a live panel
+draws (the equipment hint). `meters_font = game` (or `auto` in Japanese) makes the panel's texts EndTextBlocks,
+copied from AllFonts' Normal when it is loaded, with SetFont by size (24 and up Large, 16 Normal, else Small) and
+SetText with a plain string. Not yet tried in the game; the default stays `engine`.
 
 ## Tests
 

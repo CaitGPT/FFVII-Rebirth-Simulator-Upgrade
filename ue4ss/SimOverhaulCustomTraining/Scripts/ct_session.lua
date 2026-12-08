@@ -5,6 +5,7 @@ local panel_model = require("ct_panel_model")
 local input_module = require("ct_input")
 local party_module = require("ct_party")
 local plan = require("ct_plan")
+local words = require("ct_text") -- Custom Training's words in the game's language (1.0.6)
 
 local M = {}
 
@@ -67,10 +68,10 @@ function M:name(o)
     local looked = self.game.lookup(o.label)
     local name = looked or o.name
     if not name or name == "" then
-        local words = o.spec:match("^%u%u%d+_%d+_(.+)$") or o.spec
-        name = words:gsub("End2", ""):gsub("_", " "):gsub("(%l)(%u)", "%1 %2")
+        local spelled = o.spec:match("^%u%u%d+_%d+_(.+)$") or o.spec
+        name = spelled:gsub("End2", ""):gsub("_", " "):gsub("(%l)(%u)", "%1 %2")
     end
-    if o.tag then name = name .. " (" .. o.tag .. ")" end
+    if o.tag then name = name .. words.t("tag", { tag = words.tag(o.tag) }) end
     if looked then self.names[o.id] = name end
     return name, looked ~= nil
 end
@@ -328,7 +329,7 @@ function M:course_name(c)
 end
 
 function M:round_name(entry)
-    return self:course_name(entry.course) .. " · Round " .. entry.round.number
+    return words.round(self:course_name(entry.course), entry.round.number)
 end
 
 function M:enemies_text(members)
@@ -337,7 +338,7 @@ function M:enemies_text(members)
         local o = self.by_id[m.as]
         parts[#parts + 1] = self:name(o) .. (m.count > 1 and (" ×" .. m.count) or "")
     end
-    return table.concat(parts, ", ")
+    return table.concat(parts, words.t("joiner"))
 end
 
 function M:setup_name()
@@ -668,8 +669,8 @@ function M:keep_up(enemies, now, depth)
             self.emit("clear", { clear_time = self.last_clear, cleared_wave = self.wave })
             if self.game.notice then
                 local t = math.floor(self.last_clear + 0.5)
-                local shown = self.game.notice(string.format("Wave cleared in %d:%02d. %s or Respawn in the menu (LB+RB) for the same fight.",
-                    t // 60, t % 60, self.settings.respawn_key or "F4"))
+                local shown = self.game.notice(words.t("cleared", { time = string.format("%d:%02d", t // 60, t % 60),
+                    key = self.settings.respawn_key or "F4" }))
                 self.log("notice	" .. tostring(shown))
             end
         end

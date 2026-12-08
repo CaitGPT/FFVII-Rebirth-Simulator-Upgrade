@@ -21,6 +21,7 @@ M.DEFAULTS = {
     window = 5,                     -- seconds for "Last 5 seconds"
     linger = 8,                     -- seconds the last numbers stay after the course ends
     json = "on",                    -- meters.json beside the mod
+    font = "engine",                -- the panel's font: engine (Roboto), game (the game's own), auto (game in Japanese)
 }
 local NUMBERS = { x = { 0, 1800 }, y = { 0, 1000 }, window = { 1, 60 }, linger = { 0, 60 } }
 local SWITCHES = { start_hidden = true, json = true }
@@ -28,6 +29,7 @@ local SWITCHES = { start_hidden = true, json = true }
 -- show/hide choice, saved by F8).
 M.RETIRED = { visible = true }
 local KEYS = { next_key = true, clear_key = true, stagger_key = true, toggle_key = true }
+local CHOICES = { font = { engine = true, game = true, auto = true } }
 
 function M.parse(text)
     local s = {}
@@ -45,6 +47,8 @@ function M.parse(text)
             s[key] = value
         elseif key and KEYS[key] and value:match("^[%w_]+$") then
             s[key] = value
+        elseif key and CHOICES[key] and CHOICES[key][value:lower()] then
+            s[key] = value:lower()
         end
     end
     return s

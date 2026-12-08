@@ -10,12 +10,15 @@ from lupa import lua54
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "ue4ss" / "SimOverhaulMeters" / "Scripts"
+SHARED = ROOT / "ue4ss" / "SimOverhaulUI" / "Scripts"
 TESTS = pathlib.Path(__file__).resolve().parent
 
 
 def runtime():
     lua = lua54.LuaRuntime(unpack_returned_tuples=True)
-    lua.execute(f'package.path = "{SCRIPTS.as_posix()}/?.lua;{TESTS.as_posix()}/?.lua;" .. package.path')
+    # The UI part's su_lang.lua and game_lang.lua: every part's words in the game's language (1.0.6).
+    lua.execute(f'package.path = "{SCRIPTS.as_posix()}/?.lua;{TESTS.as_posix()}/?.lua;{SHARED.as_posix()}/?.lua;"'
+                ' .. package.path')
     return lua
 
 

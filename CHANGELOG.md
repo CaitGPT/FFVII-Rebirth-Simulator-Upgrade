@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.6
+
+- **Japanese:** the mod's text follows the game's text language (Options > Language Text & Audio): the meters panel,
+  Custom Training's name and description in the course list, the wave-cleared notice, the equipment key hint, the
+  stage picker and the stage names (also in the settings menu). Where the game has its own word (the party's names,
+  place names, Total, MP Cost, Combat Simulator, Hard, the round's BATTLE), we show the game's; the rest is our own
+  Japanese. In other languages, the game's words show in that language and ours in English. `ui_language`
+  in `settings.txt` now chooses the language for the whole mod (`auto`, `en`, `ja`).
+- The meters panel fits Japanese into its columns (cut by width, never mid-character, or drawn slightly narrower).
+  `meters_font = game` draws it with the game's own menu font instead of the engine's (to be tried in the game; the
+  default stays `engine`).
+
+English is unchanged.
+
 ## 1.0.5 (2026-12-07)
 
 - **Any game build:** the stages helper finds the game's package loader by name and code shape at start-up, from the

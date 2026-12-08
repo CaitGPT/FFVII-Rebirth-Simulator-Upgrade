@@ -16,3 +16,6 @@ meters_window = 5
 meters_linger = 8
 # Write meters.json beside the mod (for stream overlays and tests).
 meters_json = on
+# The panel's font: engine (the engine's font, as before; Japanese draws with its fallback), game (the game's own menu
+# font; not yet checked in the game) or auto (the game's font when the game's text is Japanese).
+meters_font = engine

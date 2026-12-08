@@ -408,7 +408,12 @@ function M:stage_info()
     return tonumber(s.room_m), (n and n ~= "") and n or nil
 end
 function M:room() return (self:stage_info()) end
-function M:stage_name() return select(2, self:stage_info()) end
+-- The stage's name as shown: in the menu's language (ui_text:stage, 1.0.6); Custom Training sends the English name.
+function M:stage_name()
+    local n = select(2, self:stage_info())
+    if n and self.text.stage then return self.text:stage(n) end
+    return n
+end
 M.SPACING_M = 2 -- Custom Training: a group needs the most any member needs, plus this for each enemy beyond the first
 -- The room a group of opponent indexes needs.
 function M:group_need(group)
