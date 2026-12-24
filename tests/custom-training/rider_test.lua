@@ -147,6 +147,26 @@ do
         "a change away removes the mount and its rider")
 end
 
+-- With the game's own link (native helper): asked for until he is attached, never sat there by us; and when it never
+-- takes, sat there as before.
+do
+    local asked, takes = 0, 3
+    game.link = function(r, mount)
+        asked = asked + 1
+        if asked < takes then return false, "not attached" end
+        r.riding, r.linked = mount, true
+        return true, "ok"
+    end
+    start({ "SU2010_01" })
+    local rider = all("SU2010_01_Rider")[1]
+    assert(rider.linked and asked == 3 and not rider.seats, "linked at the third try, once: " .. asked)
+    asked, takes = 0, 1000
+    start({ "SU2010_01" })
+    rider = all("SU2010_01_Rider")[1]
+    assert(not rider.linked and rider.seats == 1 and asked == 8, "never linked: sat on the mount after eight tries: " .. asked)
+    game.link = nil
+end
+
 -- A round of the mount (Summon Entity: Odin): the round's rider is spawned with its mount, not as a member; the mount
 -- falls and the rider stands on: the round is cleared all the same, and Respawn's new mount comes with a new rider.
 do

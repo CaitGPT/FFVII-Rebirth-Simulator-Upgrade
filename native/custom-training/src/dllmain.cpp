@@ -20,7 +20,15 @@
 //       (comparison index, number) and 16 int32 levels, which only this row holds)
 //   CustomTrainingSetWave(slot, comparison_index, number, level) -> true when written
 //
-// It writes nothing else, calls no game function besides GetDifficulty and changes no save: these are the game's own
+// And a rider on its mount (Odin on Sleipnir, the Devil Rider's bandit). The game's BattleCharaAttach table links them:
+// the rider is attached to the mount's socket and plays its attacks in step with the mount's (OwnerSync). The game makes
+// the link when a battle begins with both, never for a reinforcement wave, which is how Custom Training spawns them. Its
+// own function takes a list of characters and links every rider whose mount is in the list; this mod finds it by its
+// whole code (one match each in Steam and Epic 1.005) and calls it with the two:
+//
+//   CustomTrainingSeat(rider address, mount address) -> true when the game's function ran, else false and why not
+//
+// It writes nothing else, calls no other game function besides GetDifficulty and changes no save: these are the game's own
 // in-memory state, and the Lua side puts back what it found when the course ends.
 #include <Windows.h>
 #include <Mod/CppUserModBase.hpp>
@@ -49,17 +57,46 @@ namespace CustomTrainingNative
         0xc3, 0xb0, 0x01, 0xc3};
     constexpr size_t VALUE = 0xbc9, SET = 0xbca;
 
+    // LinkRiders(TArray<AEndCharacter*>&): for each character, its BattleCharaAttach row, and for each other one in the
+    // list whose spec is the row's ParentCharacterName, the link. The whole function, calls and addresses masked.
+    const int link_pattern[] = {
+        0x48, 0x89, 0x4c, 0x24, 0x08, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48,
+        0x8d, 0x6c, 0x24, 0xe1, 0xb8, 0xb8, 0x00, 0x00, 0x00, 0xe8, W, W, W, W, 0x48, 0x2b, 0xe0, 0x48, 0x8b, 0x39,
+        0x4c, 0x8b, 0xf1, 0x48, 0x63, 0x41, 0x08, 0x48, 0x8d, 0x04, 0xc7, 0x48, 0x89, 0x45, 0xa7, 0x48, 0x3b, 0xf8,
+        0x0f, 0x84, 0x6e, 0x01, 0x00, 0x00, 0x48, 0x8b, 0x07, 0x48, 0x8b, 0xc8, 0x48, 0x89, 0x45, 0x7f, 0xe8, W, W,
+        W, W, 0x4c, 0x8b, 0xf8, 0x48, 0x85, 0xc0, 0x0f, 0x84, 0x45, 0x01, 0x00, 0x00, 0x48, 0x8b, 0x08, 0x48, 0x8d,
+        0x55, 0xef, 0x4c, 0x8b, 0x81, 0xc0, 0x00, 0x00, 0x00, 0x48, 0x8b, 0xc8, 0x41, 0xff, 0xd0, 0x48, 0x8b, 0x4d,
+        0xf7, 0x48, 0x85, 0xc9, 0x0f, 0x84, 0x24, 0x01, 0x00, 0x00, 0x48, 0x8b, 0x89, 0x00, 0x01, 0x00, 0x00, 0x89,
+        0x4d, 0x87, 0x48, 0xc1, 0xe9, 0x20, 0x89, 0x4d, 0x8b, 0x48, 0x8d, 0x4d, 0xcf, 0x48, 0x8b, 0x55, 0x87, 0xe8,
+        W, W, W, W, 0x4c, 0x8b, 0x6d, 0xd7, 0x4d, 0x85, 0xed, 0x0f, 0x84, 0xf9, 0x00, 0x00, 0x00, 0x49, 0x8b, 0x45,
+        0x20, 0x89, 0x45, 0x8f, 0x48, 0xc1, 0xe8, 0x20, 0x89, 0x45, 0x93, 0x48, 0x83, 0x7d, 0x8f, 0x00, 0x0f, 0x84,
+        0xe0, 0x00, 0x00, 0x00, 0x49, 0x8b, 0x36, 0x49, 0x63, 0x46, 0x08, 0x48, 0x8d, 0x1c, 0xc6, 0x48, 0x89, 0x5d,
+        0x77, 0x48, 0x3b, 0xf3, 0x0f, 0x84, 0xc8, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x5d, 0xdf, 0x48, 0x8b, 0x45, 0x77,
+        0x48, 0x8b, 0x4d, 0x7f, 0x44, 0x8a, 0x75, 0xe7, 0x4c, 0x8b, 0x26, 0x4c, 0x3b, 0xe1, 0x0f, 0x84, 0x9b, 0x00,
+        0x00, 0x00, 0x49, 0x8b, 0xcc, 0xe8, W, W, W, W, 0x48, 0x85, 0xc0, 0x0f, 0x84, 0x82, 0x00, 0x00, 0x00, 0x48,
+        0x8b, 0x08, 0x48, 0x8d, 0x55, 0xcf, 0x4c, 0x8b, 0x81, 0xc0, 0x00, 0x00, 0x00, 0x48, 0x8b, 0xc8, 0x41, 0xff,
+        0xd0, 0x48, 0x8b, 0x40, 0x08, 0x48, 0x8b, 0x80, 0x30, 0x01, 0x00, 0x00, 0x89, 0x45, 0x9f, 0x48, 0xc1, 0xe8,
+        0x20, 0x89, 0x45, 0xa3, 0x49, 0x8b, 0x45, 0x20, 0x89, 0x45, 0x97, 0x48, 0xc1, 0xe8, 0x20, 0x89, 0x45, 0x9b,
+        0x48, 0x8b, 0x45, 0x97, 0x48, 0x39, 0x45, 0x9f, 0x75, 0x41, 0x41, 0x8b, 0x45, 0x28, 0x89, 0x45, 0x6f, 0x85,
+        0xc0, 0x7e, 0x0d, 0x49, 0x8b, 0xcc, 0xe8, W, W, W, W, 0x3b, 0x45, 0x6f, 0x7d, 0x29, 0x48, 0x8d, 0x05, W, W,
+        W, W, 0x4c, 0x89, 0x6d, 0xb7, 0x45, 0x33, 0xc9, 0x48, 0x89, 0x45, 0xaf, 0x4d, 0x8b, 0xc4, 0x48, 0x89, 0x5d,
+        0xbf, 0x48, 0x8d, 0x55, 0xaf, 0x44, 0x88, 0x75, 0xc7, 0x49, 0x8b, 0xcf, 0xe8, W, W, W, W, 0x48, 0x8b, 0x4d,
+        0x7f, 0x48, 0x8b, 0x45, 0x77, 0x48, 0x83, 0xc6, 0x08, 0x48, 0x3b, 0xf0, 0x0f, 0x85, 0x4c, 0xff, 0xff, 0xff,
+        0x4c, 0x8b, 0x75, 0x67, 0x48, 0x83, 0xc7, 0x08, 0x48, 0x3b, 0x7d, 0xa7, 0x0f, 0x85, 0x92, 0xfe, 0xff, 0xff,
+        0x48, 0x81, 0xc4, 0xb8, 0x00, 0x00, 0x00, 0x41, 0x5f, 0x41, 0x5e, 0x41, 0x5d, 0x41, 0x5c, 0x5f, 0x5e, 0x5b,
+        0x5d, 0xc3};
+
+    std::atomic<uint8_t*> g_link{nullptr};      // LinkRiders
     std::atomic<uint8_t**> g_global{nullptr};   // address of the game's pointer to its difficulty object
     std::atomic<uint8_t*> g_function{nullptr};  // GetDifficulty, to ask the game what it answers
     std::string g_status = "not started";
 
-    uint8_t* find_get_difficulty()
+    uint8_t* find_code(const int* pattern, size_t n)
     {
         auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
         auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
         auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
         auto* section = IMAGE_FIRST_SECTION(nt);
-        constexpr size_t n = sizeof(pattern) / sizeof(pattern[0]);
         uint8_t* found = nullptr;
         for (int s = 0; s < nt->FileHeader.NumberOfSections; ++s, ++section)
         {
@@ -68,7 +105,7 @@ namespace CustomTrainingNative
             size_t size = section->Misc.VirtualSize;
             for (size_t i = 0; i + n <= size; ++i)
             {
-                if (start[i] != 0x48) continue;
+                if (start[i] != pattern[0]) continue;
                 size_t k = 0;
                 while (k < n && (pattern[k] == W || start[i + k] == pattern[k])) ++k;
                 if (k != n) continue;
@@ -80,17 +117,58 @@ namespace CustomTrainingNative
     }
 
     // SEH cannot share a function with C++ objects that need unwinding (MSVC C2712), so the search is guarded here.
-    uint8_t* guarded_find(bool* faulted)
+    uint8_t* guarded_find(const int* pattern, size_t n, bool* faulted)
     {
         __try
         {
-            return find_get_difficulty();
+            return find_code(pattern, n);
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
             *faulted = true;
             return nullptr;
         }
+    }
+
+    // The game's TArray of pointers.
+    struct CharacterList
+    {
+        void** data;
+        int32_t count, room;
+    };
+
+    bool guarded_link(uint8_t* fn, CharacterList* list)
+    {
+        __try
+        {
+            reinterpret_cast<void (*)(CharacterList*)>(fn)(list);
+            return true;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return false;
+        }
+    }
+
+    // Called from the Lua side's tick, on the game thread, with two living characters it has just read.
+    int lua_seat(const RC::LuaMadeSimple::Lua& lua)
+    {
+        int64_t rider = 0, mount = 0;
+        if (lua.is_integer()) rider = lua.get_integer();
+        if (lua.is_integer()) mount = lua.get_integer();
+        uint8_t* fn = g_link.load();
+        const char* why = !fn ? "the game's function was not found in this build"
+                          : (rider <= 0x10000 || mount <= 0x10000 || rider == mount) ? "bad arguments"
+                                                                                      : nullptr;
+        if (!why)
+        {
+            void* both[2] = {reinterpret_cast<void*>(rider), reinterpret_cast<void*>(mount)};
+            CharacterList list{both, 2, 2};
+            if (!guarded_link(fn, &list)) why = "the game's function failed";
+        }
+        lua.set_bool(why == nullptr);
+        lua.set_string(why ? why : "ok");
+        return 2;
     }
 
     uint8_t* object()
@@ -363,7 +441,9 @@ namespace CustomTrainingNative
         void on_unreal_init() override
         {
             bool faulted = false;
-            uint8_t* fn = guarded_find(&faulted);
+            g_link = guarded_find(link_pattern, sizeof(link_pattern) / sizeof(link_pattern[0]), &faulted);
+            faulted = false;
+            uint8_t* fn = guarded_find(pattern, sizeof(pattern) / sizeof(pattern[0]), &faulted);
             if (!fn)
             {
                 g_status = faulted ? "searching the game's code failed"
@@ -393,6 +473,7 @@ namespace CustomTrainingNative
             lua.register_function("CustomTrainingSetDifficulty", lua_set);
             lua.register_function("CustomTrainingFindWaves", lua_find_waves);
             lua.register_function("CustomTrainingSetWave", lua_set_wave);
+            lua.register_function("CustomTrainingSeat", lua_seat);
         }
     };
 }

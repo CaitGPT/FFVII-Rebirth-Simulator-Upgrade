@@ -1205,6 +1205,37 @@ Devil Rider had lost its bandit the same way ([fight](custom-training/gimmicks/E
   on its bike, HP shared (34145). Evidence: `Research/su-ct-crash-20261129/evidence/odin-104i-ja`, `devil-104i-ja`,
   `odin-round-104i-ja`.
 
+### The game's own link, and the Zu left standing (2026-12-23, for 1.0.7)
+
+Two player reports on 1.0.6, both reproduced on Steam 1.005 with Simulator Upgrade alone (kit and samples:
+`D:\FF7RebirthModding\Mods\SimulatorOverhaul\odin-zu-20261223`).
+
+- **"Odin's spear isn't moving ... he is under the horse."** Being attached is not enough. The table `BattleCharaAttach`
+  (rider, `ParentCharacterName`, socket, `OwnerSync`, `AttachMethod`) links the two, so that the rider acts with the
+  mount; "No column links them" above looked at other tables. The game makes that link for the characters that start a
+  battle together, and we found no call to it for reinforcement waves. The seat of 1.0.4 only placed him: his arm idled and only the horse hit. After
+  Zantetsuken the game set him Walking again and he sank under the horse.
+- **The fix.** The helper's `CustomTrainingSeat(rider, mount)` calls the game's own routine that links the pairs in a list
+  of characters, found by code pattern (one match each in Steam and Epic 1.005; older builds not checked).
+  `ct_game.link` checks the attachment; if it fails for 8 ticks, the old `seat` is used (log `seat ... not linked`).
+
+| Odin, Cloud alone and idle, Aggressive | 1.0.6 | With the fix | The game's own course |
+| --- | --- | --- | --- |
+| Right hand's movement per 15 s, before Zantetsuken | mostly 0.1 to 0.3 m, idle sway | 2 to 3 m | 2 to 3 m |
+| HP drops before the first Zantetsuken | 1 in about 57 s | 6 in 39 s | 5 in about 40 s |
+| After Zantetsuken | Walking, 0.2 to 1 m below his place on the horse and sliding | (0, 0, 220), None, after each of 4 | cleared by the knockout |
+
+  Gilgamesh's Odin (`GilQuest`), the Devil Rider (the table's socket is `Attach_Chara03`) and Respawn also linked at the first try.
+- **"The Zu stays in the middle."** The hidden anchor was put away six times, once a second, and then left alone. F7 opened
+  as the round begins pauses the game, the six tries run out, and once it runs again the Zu's own set-up brings it back
+  (seen on 1.0.6: F7 0.3 s after `begin`, held 14 s). Now it is checked every second and put away again whenever it is
+  back. Same steps with the fix, F7 at 0.3 s and 1.8 s: hidden and 60 m off after the menu closed.
+- Release check, 2026-12-24, Epic 1.005 with Battle Meters, Biome Randomizer, Junon Colosseum (JunonCompat pak) and No
+  Popups on: the settings menu opened 0.3 s after `begin` and held 14 s leaves no Zu after the change to a Bomb; Odin is
+  linked on try 1, his arm moves 2 to 3 m and he hits, and he is back in the saddle after Zantetsuken. Round mode the
+  same: Summon Entity: Odin round 1, Bonds of Friendship round 10, and Unending Nightmare round 5 (the Devil Rider beside
+  a second enemy). Not checked: beside OG Summoning Mechanics or OG Enemy Skill, and game versions before 1.005.
+
 ### Mu's hole (2026-12-06, 1.0.4)
 
 Mu (EN2204_00) and Mi (EN2204_01) come out of a hole actor of their own (WE1208_00_MuHole_StandardEnd2_C, Mi's

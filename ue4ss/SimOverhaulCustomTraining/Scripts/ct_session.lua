@@ -439,6 +439,7 @@ function M:forget_course()
     self.placed, self.removed_at, self.retired_at, self.member_keys = nil, nil, nil, nil
     self.kept_at_change, self.watch_ds, self.change_at, self.ref_floor, self.ref_at = nil, nil, nil, nil, nil
     self.arena, self.arena_floor = nil, nil
+    self.stash_spots, self.stale_looked_at, self.link_tries, self.seated = nil, nil, nil, nil
 end
 
 -- How long a requested spawn may take before it is asked for again.
@@ -531,7 +532,36 @@ function M:retire(e, now)
     if self.game.clear_damage_sources then self.game.clear_damage_sources(e.actor) end
     -- Out of the fight at once, as the anchor is: moved away, hidden, solid to nothing. The game took 9 s to remove
     -- Phoenix's set after the request (2026-11-22); until then nothing of it can be seen, hit or hit back.
-    if self.game.stash then self.game.stash(e.actor) end
+    if self.game.stash then
+        self.stash_spots = self.stash_spots or {}
+        self.stash_spots[e.key] = self.game.stash(e.actor)
+    end
+end
+
+-- What was put away stays away: true when it is still hidden and at its spot (or that can't be read). The opening
+-- enemy was put away six times in its first 8 s and never looked at again; with the settings panel opened at once the
+-- game stood paused through all six, its own set-up then put it back, and it hung in the arena for the whole course,
+-- frozen and not targetable (player report 2026-12-23).
+local AWAY_CM = 500
+function M:put_away(actor, spot)
+    if self.game.hidden and self.game.hidden(actor) == false then return false end
+    local at = spot and spot.X and self.game.location and self.game.location(actor)
+    if not at then return true end
+    return math.abs(at.X - spot.X) < AWAY_CM and math.abs(at.Y - spot.Y) < AWAY_CM
+end
+
+-- Every second: replaced enemies the game has not removed yet, put away again when something brought them back.
+function M:keep_stale_away(enemies, now)
+    if now - (self.stale_looked_at or 0) < 1 then return end
+    self.stale_looked_at = now
+    for _, e in ipairs(enemies) do
+        local spot = self.stale[e.key] and self.stash_spots and self.stash_spots[e.key]
+        if spot and not self:put_away(e.actor, spot) then
+            self.game.stash(e.actor, spot)
+            if self.game.untarget then self.game.untarget(e.actor) end
+            self.log("retire\t" .. e.key .. "\tput away again")
+        end
+    end
 end
 
 local REMOVE_AGAIN_SECONDS = 10 -- a removal asked for and not done by then is asked again
@@ -923,7 +953,9 @@ end
 
 -- Seating (2026-12-06 game check): a rider spawned from its own wave stands on the floor beside its mount on its own
 -- HP; the vanilla round has him on the mount. Each mount of the setup whose catalogue entry has a seat gets one new
--- rider of its family (brings), once: what the game does with him later (Odin's own moves) is left to it.
+-- rider of its family (brings), once: what the game does with him later (Odin's own moves) is left to it. The game's own
+-- link is asked for first (LINK_TRIES ticks: a new character may not be ready); without it he is only sat there.
+local LINK_TRIES = 8
 function M:seat_riders(enemies, members, of)
     if not self.game.seat then return end
     self.seated = self.seated or {}
@@ -938,9 +970,21 @@ function M:seat_riders(enemies, members, of)
                 if not used[mount.key] then
                     for _, r in ipairs(enemies) do
                         if family[r.spec] and not self.stale[r.key] and not self.seated[r.key] then
-                            local ok = self.game.seat(r.actor, mount.actor, o.seat)
-                            self.seated[r.key], used[mount.key] = mount.key, true
-                            self.log("seat\t" .. r.key .. "\ton " .. mount.key .. "\t" .. o.seat .. "\t" .. tostring(ok))
+                            self.link_tries = self.link_tries or {}
+                            local tries = (self.link_tries[r.key] or 0) + 1
+                            self.link_tries[r.key] = tries
+                            local linked, why = false, "no link"
+                            if self.game.link then linked, why = self.game.link(r.actor, mount.actor) end
+                            used[mount.key] = true -- this rider's, linked now or at the next tick
+                            if linked then
+                                self.seated[r.key] = mount.key
+                                self.log("seat\t" .. r.key .. "\ton " .. mount.key .. "\tlinked\ttry " .. tries)
+                            elseif why ~= "not attached" or tries >= LINK_TRIES then
+                                local ok = self.game.seat(r.actor, mount.actor, o.seat)
+                                self.seated[r.key] = mount.key
+                                self.log("seat\t" .. r.key .. "\ton " .. mount.key .. "\t" .. o.seat .. "\t" .. tostring(ok)
+                                    .. "\tnot linked: " .. tostring(why))
+                            end
                             break
                         end
                     end
@@ -1399,14 +1443,18 @@ function M:tick()
     -- round is over (given up, or the course is closing) and nothing may be spawned into it.
     if not self:panel_open() and (#enemies > 0 or anchor) then
         self:keep_up(enemies, now)
+        self:keep_stale_away(enemies, now)
         self:party_tick(now)
     end
     if anchor then
-        -- Stashed 2 s after it appears (its own set-up overwrites anything earlier, as Junon Colosseum found), and
-        -- again while it is still in the arena.
-        if (self.anchor_tries or 0) < 6 and now - (self.anchor_at or now) >= 2 then
-            -- Every second from 2 s in, six times, to the same spot: its own set-up can put it back.
-            self.anchor_at, self.anchor_tries = now - 1, (self.anchor_tries or 0) + 1
+        -- Stashed 2 s after it appears (its own set-up overwrites anything earlier, as Junon Colosseum found): every
+        -- second, six times, to the same spot, and from then on whenever it is not there or not hidden (put_away).
+        -- Not while the panel holds the game paused: its set-up stands still too.
+        local due = now - (self.anchor_at or now) >= 2 and not self:panel_open()
+        if due then self.anchor_at = now - 1 end
+        if due and ((self.anchor_tries or 0) < 6 or not self:put_away(anchor.actor, self.anchor_spot)) then
+            self.anchor_tries = (self.anchor_tries or 0) + 1
+            if self.anchor_tries == 7 then self.log("anchor\t" .. anchor.key .. "\tput away again") end
             self.anchor_spot = self.game.stash(anchor.actor, self.anchor_spot) or self.anchor_spot
             -- Not targetable either: else the player's auto-target picks it ("Zu" over empty space, ui's run).
             local untargeted = self.game.untarget and self.game.untarget(anchor.actor)

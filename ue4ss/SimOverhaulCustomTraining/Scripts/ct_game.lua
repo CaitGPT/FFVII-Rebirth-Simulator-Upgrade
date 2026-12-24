@@ -120,7 +120,22 @@ end
 -- The object's address, for reading the game's own structures from outside while testing.
 function M.address(o) return safe(function() return o:GetAddress() end) end
 
--- Seats a rider on its mount as the vanilla round has him (Odin on Sleipnir, read in the game's own course
+-- Links a rider to its mount with the game's own function (native helper, CustomTrainingSeat): on the mount's socket,
+-- and his attacks in step with the mount's (BattleCharaAttach's OwnerSync). The game links them when a battle begins,
+-- never for a wave; only sat on it (M.seat), Odin's spear never moved (player report 2026-12-23). True when he is then
+-- attached to that mount.
+function M.link(rider, mount)
+    local f = rawget(_G, "CustomTrainingSeat")
+    local r, m = M.address(rider), M.address(mount)
+    if type(f) ~= "function" or not (r and m) then return false, "no helper" end
+    local ok, ran, why = pcall(f, r, m)
+    if not (ok and ran) then return false, ok and why or "the helper failed" end
+    local parent = safe(function() return rider:GetAttachParentActor() end)
+    if valid(parent) and M.address(parent) == m then return true, "ok" end
+    return false, "not attached"
+end
+
+-- Without the link: seats a rider on its mount as the vanilla round has him (Odin on Sleipnir, read in the game's own course
 -- 2026-12-06): attached to the mount's mesh at the socket, his capsule's half height above it (0, 0, 220 for Odin), his
 -- own movement off (mode None). The game then shares their HP and moves him with the mount. Spawned from his own wave
 -- he stood on the floor beside it on his own HP. Each call here was tried in the game first.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.7 (2026-12-24)
+
+Fixes from two player reports on 1.0.6, both in Custom Training.
+
+- **Odin fights with his spear again:** he moves and hits together with Sleipnir, and stays in the saddle after
+  Zantetsuken. The Devil Rider's bandit is joined to its bike the same way.
+- **No Zu left in the arena:** opening the settings menu right as the fight starts no longer leaves the opening Zu
+  hanging in the air.
+
 ## 1.0.6
 
 - **Japanese:** the mod's text follows the game's text language (Options > Language Text & Audio): the meters panel,
