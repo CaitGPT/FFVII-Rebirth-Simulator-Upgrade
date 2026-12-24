@@ -295,6 +295,28 @@ function M.key_allowed(state, view, settings)
     return true
 end
 
+-- Someone under a streamed stage is put back on it (a player's Cloud dived through the Shinra Manor's floor door and
+-- fell into the pit under it, 2026-12-24). `kept` is what is remembered of one fighter for the visit; `at` its place
+-- against the stage's floor and centre { x, y, z } with z at its feet (cm); `mode` its movement (1 walks, 3 falls).
+-- Returns the spot to put it at (same measure), or nil. A fighter goes back to where it last stood; if that did not
+-- hold it, to the centre. An enemy that is under the floor without falling is left alone: some dig.
+M.FALL_DEPTH, M.FALL_LOOKS, M.FALL_AGAIN = 300, 2, 10
+function M.rescue(kept, at, mode, is_party, now)
+    if at.z > -M.FALL_DEPTH then
+        kept.below = 0
+        if mode == 1 and at.z > -100 and at.z < 150 then kept.stood = { x = at.x, y = at.y, z = at.z } end
+        return nil
+    end
+    if mode ~= 3 and not is_party then return nil end
+    kept.below = (kept.below or 0) + 1
+    if kept.below < M.FALL_LOOKS then return nil end
+    kept.below = 0
+    local again = kept.put_back_at and now - kept.put_back_at < M.FALL_AGAIN
+    kept.put_back_at = now
+    if again or not kept.stood then return { x = 0, y = 0, z = 100 } end
+    return { x = kept.stood.x, y = kept.stood.y, z = math.max(kept.stood.z, 0) + 30 }
+end
+
 function M.floor_z(stage) return stage.actor_z + stage.ground_offset_z end
 
 -- Where the simulator's stage level goes so that its centre (the level's origin, floor at z = 0) sits on a world

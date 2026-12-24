@@ -146,7 +146,7 @@ function M.new(deps)
         if self.fight_held and game.hold_fight then game.hold_fight(false) end
         if game.restore_render_settings then game.restore_render_settings() end
         if self.blacked and game.black_screen then game.black_screen(false, 0) end
-        self.blacked, self.dressed_at, self.fight_held, self.centre = nil, nil, nil, nil
+        self.blacked, self.dressed_at, self.fight_held, self.centre, self.fallers = nil, nil, nil, nil, nil
         self.acks_before, self.answered, self.unanswered = nil, nil, nil
     end
 
@@ -386,10 +386,10 @@ function M.new(deps)
                     -- the simulator's lighting, which then arrives over the stage's lights and leaves it dull (the
                     -- Lifestream, 2026-11-17, ready "0 s after arrival").
                     local lights_now = self.dressed_once == true
-                    local shown, waiting = game.activate_stage(self.stage, lights_now)
+                    local shown, waiting, solid = game.activate_stage(self.stage, lights_now)
                     self.lights_waiting = (waiting or 0) > 0
                     log("activate\t" .. tostring(shown) .. (self.lights_waiting and ("\tlights wait: " .. tostring(waiting)) or "")
-                        .. "\t" .. since_arrival() .. " after arrival")
+                        .. ((solid or 0) > 0 and ("\tmade solid: " .. tostring(solid)) or "") .. "\t" .. since_arrival() .. " after arrival")
                     if not self.lights_waiting then
                         light_up()
                     end
@@ -477,6 +477,13 @@ function M.new(deps)
                         log("fight released\t" .. tostring(game.hold_fight(false)))
                     end
                     game.black_screen(false, M.BLACK_FADE)
+                end
+            end
+            -- Nobody stays under the stage: whoever falls through or off it is put back on it.
+            if self.plan and self.dressed_once and not self.blacked and game.catch_falls then
+                self.fallers = self.fallers or {}
+                for _, one in ipairs(game.catch_falls(self.centre, self.fallers, now)) do
+                    log(string.format("put back\t%s\tfrom %.0f cm\tto %.0f, %.0f", one.name, one.from, one.to.x, one.to.y))
                 end
             end
         else

@@ -200,6 +200,22 @@ breakable Shinra boxes are there. The owner saw a big square pit in the middle t
 is closed by a floor door, `BG0307_00_FloorDoor_Standard` in the Gimmick level, which arrives hidden. Shown, it fills
 the pit flush, with the square outline seen in the fight (`179`/`180-galian-door-*.png`, through the mod `181`).
 
+**The floor door was not solid (2026-12-24, a player's Cloud dived through it).** The door arrives with its collision
+off as well as hidden, and the mod only showed it. The simulator's own floor covered that until 2026-11-18, when
+`own_ground` turned it off. Measured in 1.0.7: a trace straight down finds nothing over the door until the pit's bottom,
+25 m lower, and nowhere else in the arena. The game carries a *walking* fighter across the hole, so running over it
+looks fine; a *falling* one goes through (thrown down: 9 of 9 on the door, 0 of 25 beside it; Cloud's own aerial attack
+with the real controls: 7 of 10). A Quetzalcoatl also ended up at the bottom. With the door's collision switched on
+(`SkeletalMeshComponent:SetCollisionEnabled(3)`, data `solid_classes`) the floor is flat to 2 cm. A floor check needs
+a landing, not a walk.
+
+1.0.8 on Steam and Epic 1.005: Cloud's aerial attack over the door, 0 falls in 46 (12 of them at 15 fps); thrown down hard
+on the door, its seam, its edges and beside it, 0 falls in 340 (Cloud, Red XIII, Zack, a Dragon; 102 at
+15 fps). With the door's collision switched off again on purpose the safety net put Cloud back in 8 of 8. A second visit
+in the same session is solid too. The fight areas of the Mythril Mine, Cave of the Gi, Midgar Outskirts, Temple of the
+Ancients and Edge of Creation have no hole (floor traced every metre). Not tried: a real fight in which an enemy falls
+and is put back.
+
 **The Mythril Mine works** (25 levels, ready 4 s after arrival): matches the owner's screenshot of the Mythril Golem
 fight (`151-mythril-mod.png`, `154-state.png`). Its collision grid levels and its Water level are not in the Epic 1.005
 build (the helper's load is refused at every path), but its terrain collides on its own: a flat floor about 30 m

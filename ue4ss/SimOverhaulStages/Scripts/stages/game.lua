@@ -379,6 +379,57 @@ function M.drop_simulator_collision(with_floor)
     return count
 end
 
+-- Puts back anyone who fell under a streamed stage (rules.rescue). `kept` is the visit's memory, by address; the party
+-- and the enemies are asked for afresh each time, so no actor is kept. Only in a fight. Returns what it put back, as
+-- { name, from (z, cm), to { x, y } }, usually none. No search.
+local PARTY_API = "/Script/EndGame.Default__EndPartyAPI"
+function M.catch_falls(centre, kept, now)
+    local moved = {}
+    local battle, party = cdo(BATTLE_API), cdo(PARTY_API)
+    if not (battle and party and centre and M.in_battle()) then return moved end
+    local function look(actor, is_party)
+        if not valid(actor) or safe(function() return actor.bHidden end) == true then return end
+        local place = safe(function() return actor:K2_GetActorLocation() end)
+        local x, y, z = safe(function() return place.X end), safe(function() return place.Y end), safe(function() return place.Z end)
+        if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number" then return end
+        local capsule = safe(function() return actor.CapsuleComponent end)
+        local half = valid(capsule) and safe(function() return capsule:GetScaledCapsuleHalfHeight() end) or 0
+        local move = safe(function() return actor.CharacterMovement end)
+        local mode = valid(move) and safe(function() return move.MovementMode end) or nil
+        local key = tostring(safe(function() return actor:GetAddress() end))
+        kept[key] = kept[key] or {}
+        local spot = rules.rescue(kept[key], { x = x - centre.X, y = y - centre.Y, z = z - half - centre.Z }, mode, is_party, now)
+        if not spot then return end
+        if valid(move) then pcall(function() move.Velocity = { X = 0, Y = 0, Z = 0 } end) end
+        if pcall(function()
+            actor:K2_SetActorLocation({ X = centre.X + spot.x, Y = centre.Y + spot.y, Z = centre.Z + spot.z + half }, false, {}, true)
+        end) then
+            moved[#moved + 1] = { name = safe(function() return actor:GetFName():ToString() end) or "?", from = z - half - centre.Z, to = spot }
+        end
+    end
+    local count = safe(function() return party:GetBattleMemberCount() end) or 0
+    for i = 0, math.min(count, 4) - 1 do look(safe(function() return party:GetBattleMember(i) end), true) end
+    -- GetEnemyMembersRef fills an out array; UE4SS hands it back as the out table, a table holding one TArray, or a TArray.
+    local out = {}
+    local returned = safe(function() return battle:GetEnemyMembersRef(out) end)
+    local function enemy(item)
+        if type(item) == "userdata" then
+            local kind = safe(function() return item:type() end)
+            if kind == "RemoteUnrealParam" or kind == "LocalUnrealParam" then item = safe(function() return item:get() end) end
+        end
+        look(item, false)
+    end
+    local value = returned ~= nil and returned or out
+    if type(value) == "table" and not (#value == 1 and type(value[1]) == "userdata"
+        and safe(function() return value[1]:type() end) == "TArray") then
+        for _, item in ipairs(value) do enemy(item) end
+    else
+        if type(value) == "table" then value = value[1] end
+        safe(function() value:ForEach(function(_, item) enemy(item) end) end)
+    end
+    return moved
+end
+
 -- `what`: "scenery" hides only the actors, skyline and rim collision (safe at any time: no level's state changes);
 -- nil hides those and the simulator's lighting, effect and sky levels.
 function M.set_dressing_hidden(vr_stage, hidden, sky_too, what)
@@ -771,6 +822,20 @@ function M.simulator_lighting_visible(vr_stage)
     return false
 end
 
+-- A prop that is part of the floor (`solid_classes`) arrives with its collision off as well as hidden, until its boss
+-- fight switches both on. Shown alone it is a picture of a floor: anyone walking is carried across by the game, but
+-- whoever comes down on it from the air falls through (the Shinra Manor's floor door, measured 2026-12-24).
+local function is_solid(stage, class)
+    for _, name in ipairs(stage.solid_classes or {}) do
+        if name == class then return true end
+    end
+    return false
+end
+local solid_actors = {}
+local function make_solid(actor)
+    return pcall(function() actor.SkeletalMeshComponent:SetCollisionEnabled(3) end) -- QueryAndPhysics
+end
+
 -- `lights_now` false: the stage's lights are found but left off, for `show_stage_lights` to switch on later.
 function M.activate_stage(stage, lights_now)
     local marker = "SimStage_" .. stage.id .. "_"
@@ -789,10 +854,15 @@ function M.activate_stage(stage, lights_now)
         return false
     end
     local shown = 0
-    shown_actors, waiting_lights = {}, {}
+    shown_actors, waiting_lights, solid_actors = {}, {}, {}
     for _, class in ipairs(classes) do
         local later = lights_now == false and LIGHT_CLASSES[class] == true
+        local solid = is_solid(stage, class)
         for _, actor in ipairs(safe(FindAllOf, class) or {}) do
+            if solid and valid(actor) and (safe(function() return actor:GetFullName() end) or ""):find(marker, 1, true)
+                and make_solid(actor) then
+                solid_actors[#solid_actors + 1] = actor
+            end
             if valid(actor) and safe(function() return actor.bHidden end) == true then
                 local name = safe(function() return actor:GetFullName() end) or ""
                 if name:find(marker, 1, true) and not kept(name) then
@@ -806,7 +876,7 @@ function M.activate_stage(stage, lights_now)
             end
         end
     end
-    return shown, #waiting_lights
+    return shown, #waiting_lights, #solid_actors
 end
 
 -- Switches on the lights `activate_stage` left off. No search.
@@ -828,7 +898,7 @@ end
 function M.forget_visit()
     simulator_levels, simulator_searched_at = {}, nil
     dressing_ready = nil
-    shown_actors, waiting_lights = {}, {}
+    shown_actors, waiting_lights, solid_actors = {}, {}, {}
     hidden_actors, hidden_streams, hidden_components, collision_off, hidden_seen = {}, {}, {}, {}, {}
 end
 
@@ -836,6 +906,9 @@ end
 -- few seconds into the fight, where eight searches would freeze the screen for a second and a half.
 function M.reactivate_stage()
     local shown = 0
+    for _, actor in ipairs(solid_actors) do
+        if valid(actor) then make_solid(actor) end
+    end
     for _, actor in ipairs(shown_actors) do
         if valid(actor) and safe(function() return actor.bHidden end) == true
             and pcall(function() actor:SetActorHiddenInGame(false) end) then

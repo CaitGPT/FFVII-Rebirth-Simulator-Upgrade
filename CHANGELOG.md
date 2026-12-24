@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.8 (2026-12-24)
+
+Fixes a player report on 1.0.7.
+
+- **Shinra Manor's floor is solid:** the trapdoor in the basement looked like floor but had nothing to land on. Walking
+  over it worked, but anyone who came down on it from the air, such as Cloud after an aerial attack, fell into the pit
+  below. Enemies could end up down there too.
+- **Safety net:** on the added stages, party members and enemies that fall far below the floor are put back on it.
+
 ## 1.0.7 (2026-12-24)
 
 Fixes from two player reports on 1.0.6, both in Custom Training.
