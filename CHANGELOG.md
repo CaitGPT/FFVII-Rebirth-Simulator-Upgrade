@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.9 (2026-12-26)
+
+- **Mods that change the simulator's sky** (player report, with "VR Lighting Change"): on the added stages the screen
+  stayed black for about 40 seconds, and then the simulator showed instead of the stage. We waited for the simulator's
+  own sky, which such a mod replaces. Now we go on after a few seconds and hide the replacement too.
+- **Damage meter:** Devil Rider and Odin no longer count twice. The rider and his mount share one HP bar, and the meter
+  added up both, showing about half the damage as "Unattributed".
+- **Killing blows:** the last hit on an enemy sometimes went missing from the damage meter. It now always counts.
+
 ## 1.0.8 (2026-12-24)
 
 Fixes a player report on 1.0.7.

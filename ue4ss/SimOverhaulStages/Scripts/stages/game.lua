@@ -132,8 +132,20 @@ local collision_off = {}
 -- 100 ms during the load slowed it from 8 s to 34 s, 2026-11-17); once all are found, each call only asks the kept
 -- levels whether they are loaded and visible, which is cheap enough for every tick. Call only with the loader idle.
 local simulator_levels, simulator_searched_at = {}, nil -- { stream, which } for each of the simulator's own levels
+-- Another mod can give the simulator a different sky ("VR Lighting Change" puts 0001-WORLD_OtherSky_Black in the game's
+-- table of skies), and then the game's own never comes: a player had 30 to 40 s of black, a search every second and that sky
+-- inside our stages (2026-12-13). Once the simulator's lighting and effects have been showing for SKY_PATIENCE seconds
+-- without it, whichever of the world's skies is showing counts as the simulator's. If the lighting or effects are missing
+-- too, what there is has to do after LEVELS_PATIENCE (they came up to about 10 s after arrival in our logs).
+M.SKY_PATIENCE = 3
+M.LEVELS_PATIENCE = 20
+local missing_since, lit_since, other_sky = nil, nil, false
+local function world_sky(package)
+    if package:find("SimStage_", 1, true) or package:find("SkySetting", 1, true) then return false end
+    return package:find("0001%-WORLD_[^/]-%w+Sky") ~= nil
+end
 local function find_simulator_levels(vr_stage)
-    local seen = {}
+    local seen, skies = {}, {}
     simulator_levels = {}
     for _, stream in ipairs(safe(FindAllOf, "LevelStreamingDynamic") or {}) do
         if valid(stream) then
@@ -145,40 +157,60 @@ local function find_simulator_levels(vr_stage)
             if which and not seen[which] then
                 seen[which] = true
                 simulator_levels[#simulator_levels + 1] = { stream = ref(stream), which = which }
+            elseif other_sky and not which and world_sky(package)
+                and safe(function() return stream:IsLevelVisible() end) == true then
+                skies[#skies + 1] = { stream = ref(stream), which = SIMULATOR_SKY }
             end
         end
     end
+    if not seen[SIMULATOR_SKY] then
+        for _, entry in ipairs(skies) do simulator_levels[#simulator_levels + 1] = entry end
+    end
     return #simulator_levels
 end
+-- Returns whether they are showing, how many exist, and a note for the log when it went on without the game's own.
 function M.simulator_shown(vr_stage, now)
-    local expected, have = #vr_stage.dressing_levels + 1, 0
-    local streams = {}
-    for _, entry in ipairs(simulator_levels) do
-        local stream = fresh(entry.stream)
-        if stream then
-            have = have + 1
-            streams[#streams + 1] = stream
+    local expected = #vr_stage.dressing_levels + 1
+    local function look()
+        local showing, sky, streams = 0, false, 0
+        for _, entry in ipairs(simulator_levels) do
+            local stream = fresh(entry.stream)
+            if stream then
+                streams = streams + 1
+                if entry.which == SIMULATOR_SKY then sky = true end
+                if safe(function() return stream:IsLevelLoaded() end) == true
+                    and safe(function() return stream:IsLevelVisible() end) == true then
+                    showing = showing + 1
+                end
+            end
         end
+        return streams, showing, sky
     end
+    local have, showing, sky = look()
     if have < expected then
         if simulator_searched_at == now then return false, have end
         simulator_searched_at = now
-        have = find_simulator_levels(vr_stage)
-        if have < expected then return false, have end
-        streams = {}
-        for _, entry in ipairs(simulator_levels) do
-            local stream = fresh(entry.stream)
-            if not stream then return false, have end
-            streams[#streams + 1] = stream
-        end
+        find_simulator_levels(vr_stage)
+        have, showing, sky = look()
     end
-    for _, stream in ipairs(streams) do
-        if safe(function() return stream:IsLevelLoaded() end) ~= true
-            or safe(function() return stream:IsLevelVisible() end) ~= true then
-            return false, have
-        end
+    if have >= expected then
+        missing_since, lit_since = nil, nil
+        return showing == have, have
     end
-    return true, have
+    missing_since = missing_since or now
+    local lit = have == expected - 1 and not sky and showing == have
+    lit_since = lit and (lit_since or now) or nil
+    if lit_since and now - lit_since >= M.SKY_PATIENCE then
+        other_sky = true
+        find_simulator_levels(vr_stage)
+        return true, #simulator_levels, "another sky in the simulator"
+    end
+    if now - missing_since >= M.LEVELS_PATIENCE and showing == have then
+        other_sky = true
+        find_simulator_levels(vr_stage)
+        return true, #simulator_levels, "some of the simulator's own levels never came"
+    end
+    return false, have
 end
 
 -- A black screen of the game's own (UEndMenuAPI.AddFadeFilter, the overlay its menus fade with) over everything but the
@@ -897,6 +929,7 @@ end
 -- the next (where the game has destroyed it): see `fresh`.
 function M.forget_visit()
     simulator_levels, simulator_searched_at = {}, nil
+    missing_since, lit_since, other_sky = nil, nil, false
     dressing_ready = nil
     shown_actors, waiting_lights, solid_actors = {}, {}, {}
     hidden_actors, hidden_streams, hidden_components, collision_off, hidden_seen = {}, {}, {}, {}, {}

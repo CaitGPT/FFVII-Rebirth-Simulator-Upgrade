@@ -216,6 +216,10 @@ in the same session is solid too. The fight areas of the Mythril Mine, Cave of t
 Ancients and Edge of Creation have no hole (floor traced every metre). Not tried: a real fight in which an enemy falls
 and is put back.
 
+1.0.9 beside Nexus 1173 (VR Lighting Change; Steam, Graphics Quality Medium): black for 13 s (Inside the Lifestream) and
+14 s (Mythril Mine) with the stage shown; 1.0.8 took 41 s and showed the simulator. Without that mod, on Steam: Shinra
+Manor 8 s, Mythril Mine 10, Inside the Lifestream 10 and 14 (1.0.8: 12). On Epic: Temple of the Ancients 6 s.
+
 **The Mythril Mine works** (25 levels, ready 4 s after arrival): matches the owner's screenshot of the Mythril Golem
 fight (`151-mythril-mod.png`, `154-state.png`). Its collision grid levels and its Water level are not in the Epic 1.005
 build (the helper's load is refused at every path), but its terrain collides on its own: a flat floor about 30 m

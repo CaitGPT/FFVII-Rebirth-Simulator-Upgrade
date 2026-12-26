@@ -113,6 +113,7 @@ function M.enemies(battle, anchor)
             readings[#readings + 1] = {
                 key = safe(function() return actor:GetAddress() end) or name_of(actor),
                 name = safe(function() return battle:GetActorName(actor):ToString() end) or name_of(actor),
+                chara = name_of(actor), -- which model: a rider shares its mount's HP (meters_riders)
                 hp = number(safe(function() return battle:GetCharaHP(actor) end)),
                 max = number(safe(function() return battle:GetHPMax(actor) end)),
             }

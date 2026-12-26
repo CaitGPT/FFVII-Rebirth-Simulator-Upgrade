@@ -11,6 +11,7 @@ M.STREAM_PATIENCE = 30 -- seconds in the simulator before unloaded stage levels 
 M.SHOWN_FOR = 0       -- extra seconds the simulator's own levels must all have been showing before they are touched
 M.LIGHTS_PATIENCE = 12 -- seconds to hold the stage's lights for the simulator's lighting to show and be hidden
 M.DRESSING_PARTS = 18 -- what the simulator's own look is made of when it is fully in (scenery, skyline, rim collision)
+M.SAME_PARTS = 3      -- looks in a row, a second apart, finding the same smaller number before that is taken as all of it
 M.LOADER_IDLE = 1     -- seconds the package loader must have been idle before anything searches the game's objects
 M.BLIND_SETTLE = 12   -- seconds to wait instead when there is no helper to ask
 M.REACTIVATE_AFTER = 5 -- seconds after showing a streamed stage's hidden parts to do it once more
@@ -142,6 +143,7 @@ function M.new(deps)
         self.dressed_once, self.activated_at, self.reactivated = nil, nil, nil
         self.shown_since, self.shown_checked_at, self.waiting_logged = nil, nil, nil
         self.prepared, self.prepared_at, self.prepare_tries = nil, nil, nil
+        self.parts_found, self.same_parts = nil, nil
         self.lights_waiting = nil
         if self.fight_held and game.hold_fight then game.hold_fight(false) end
         if game.restore_render_settings then game.restore_render_settings() end
@@ -411,13 +413,18 @@ function M.new(deps)
             -- A streamed stage's own levels must be in first: a large stage (the Shinra Manor's 23 levels) takes longer
             -- to load than the simulator, and hiding the simulator before it is there leaves an empty scene.
             local stage_in = not self.plan or self.ready
-            if settled and stage_in and not self.prepared and self.prepared_at ~= now and (self.prepare_tries or 0) < 40 then
+            -- Once the look has gone (below), nothing searches any more: each look costs up to seven searches.
+            if settled and stage_in and not self.prepared and not self.dressed_once and self.prepared_at ~= now
+                and (self.prepare_tries or 0) < 40 then
                 self.prepared_at, self.prepare_tries = now, (self.prepare_tries or 0) + 1
                 local floor = game.scenery_present(catalogue.vr_stage)
                 if floor then
                     -- The floor's search is passed on: one FindAllOf fewer behind the black screen.
                     local found = game.prepare_dressing(catalogue.vr_stage, floor)
-                    if found >= M.DRESSING_PARTS then
+                    -- Another mod can have taken some of it away: the same count three seconds running is all there is.
+                    self.same_parts = found == self.parts_found and (self.same_parts or 1) + 1 or 1
+                    self.parts_found = found
+                    if found >= M.DRESSING_PARTS or (found > 0 and self.same_parts >= M.SAME_PARTS) then
                         self.prepared = true
                         local steps = stages.steps(self.settings)
                         local hidden = steps.dressing and game.set_dressing_hidden(catalogue.vr_stage, true, false, "scenery") or 0
@@ -427,7 +434,8 @@ function M.new(deps)
                 end
             end
             if settled and stage_in and not self.dressed_once then
-                local shown, count = game.simulator_shown(catalogue.vr_stage, now)
+                local shown, count, note = game.simulator_shown(catalogue.vr_stage, now)
+                if note then log("simulator\t" .. note .. "\t" .. tostring(count) .. " levels") end
                 if shown then self.shown_since = self.shown_since or now else self.shown_since = nil end
                 if not shown and not self.waiting_logged and now - self.arrived_at >= 20 then
                     self.waiting_logged = true

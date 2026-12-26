@@ -110,6 +110,24 @@ local function has(log, text)
     return false
 end
 
+-- ===== Another mod took some of the simulator's scenery away: taken as it is after three looks, no more searches =====
+do
+    local g, lines = fake({ parts = 12 }), {}
+    g.loaded.all = true; g.shown = false
+    local s = new(g, {}, nil, lines)
+    s.choose((s.course_selected(MU, defaults)), "gi_nattak"); s.course_confirmed(100, defaults)
+    g.inside = true
+    for t = 105, 109 do for _ = 1, 10 do s.tick(t) end end
+    eq(g.count("prepare"), 3, "three looks"); assert(has(lines, "scenery\t18 of 12"), "hidden as it is")
+    g.shown = true
+    for t = 110, 160 do s.tick(t) end
+    eq(g.count("prepare"), 3, "none after"); eq(g.blacks[#g.blacks], false, "black screen lifted")
+    g = fake({ parts = 12 }); g.loaded.all = true
+    s = new(g, {}); s.choose((s.course_selected(MU, defaults)), "gi_nattak"); s.course_confirmed(100, defaults); g.inside = true
+    for t = 105, 160 do for _ = 1, 10 do s.tick(t) end end
+    eq(g.count("prepare"), 2, "the simulator shown at once: one look and the dressing's own")
+end
+
 -- ===== Streamed (the default): select a course, pick a stage, confirm, arrive, leave =====
 -- (Gi Nattak's cave is indoors, so the simulator's sky goes with its look: "hide+sky".)
 local game, saved, logged = fake(), {}, {}

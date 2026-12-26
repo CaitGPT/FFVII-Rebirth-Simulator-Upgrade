@@ -18,6 +18,7 @@
 -- half its HP was left; and none at all after Custom Training changed or restarted the course (see reset).
 local Meters = require("meters_core")
 local Attribution = require("meters_attribution")
+local Riders = require("meters_riders")
 
 local M = {}
 M.__index = M
@@ -27,6 +28,7 @@ M.PLAYER_NAMES = { [0] = "Cloud", "Barret", "Tifa", "Aerith", "Red XIII", "Yuffi
     "Vincent", "Cid" }
 M.HEALING_FLOOR = 0.02   -- Healing: a drop to this share of max HP or less is Custom Training's 1% hold
 M.REFILL_FROM = 0.5      -- Passive: a rise to full from below this share is Custom Training's refill
+M.LATE_BLOW = 1          -- seconds a killing blow may be reported after the opponent has left
 M.SETTLE = 3             -- seconds after a start or change: a rise to full is Custom Training's clean-up (Passive
                          -- tops the party up then and 2 s later; leaving Healing sets held members back to full)
 
@@ -42,12 +44,13 @@ end
 function M:reset(outgoing)
     local kept = self.enemies or {}
     self.meters = Meters.new(self.window)
+    self.riders = Riders.new()
     local meters = self.meters
     self.dealt = Attribution.new()
     self.healed = Attribution.new(nil, function(who, amount, t) if self.strict then meters:add("heal", amount, t, who) end end)
     self.taken = Attribution.new(nil, function(who, amount, t) if self.strict then meters:add("taken", amount, t, who) end end)
     self.enemies, self.party, self.mp, self.order, self.named = {}, {}, {}, {}, {}
-    self.strict, self.last_now = nil, nil
+    self.strict, self.last_now, self.gone = nil, nil, {}
     for key, e in pairs(kept) do
         self.enemies[key] = { hp = e.hp, max = e.max, name = e.name, outgoing = outgoing or e.outgoing }
         self.dealt:track(e.name)
@@ -124,7 +127,9 @@ local function take_hits(self, hits, now)
             if member then
                 self.taken:hit(amount, h.target, member, now)
             else
-                self.dealt:hit(amount, h.causer, h.target, now)
+                -- A hit on a rider took its mount's HP, unless another opponent of that name counts for itself.
+                local target = self.dealt.targets[h.target] and h.target or self.riders:target(h.target)
+                self.dealt:hit(amount, h.causer, target, now)
             end
         end
     end
@@ -143,8 +148,33 @@ local function leave(self, key, known, now, battle_over)
     local blow = departure(self, known, now, battle_over)
     self.meters:add("damage", blow, now)
     self.dealt:change(known.name, blow, now)
-    self.dealt:forget(known.name)
     self.enemies[key] = nil
+    if self.strict and not known.outgoing and type(known.hp) == "number" and known.hp > blow then
+        self.gone[#self.gone + 1] = { name = known.name, rest = known.hp - blow, t = now }
+    else
+        self.dealt:forget(known.name)
+    end
+end
+
+-- The killing blow's hit event can come a reading after the opponent has left (seen 2026-12-25: a Flan's last
+-- 63 HP were missing). For a moment such a hit still counts, up to the HP that was left. A Bomb that blows itself up
+-- leaves without a hit, so its last HP is nobody's damage.
+local function late_blows(self, now)
+    local waiting = {}
+    for _, g in ipairs(self.gone) do
+        local present = false
+        for _, e in pairs(self.enemies) do present = present or e.name == g.name end
+        if not present then   -- else the name is another opponent's, and so are its hits
+            local blow = math.min(g.rest, self.dealt:unmatched(g.name, now))
+            if blow > 0 then
+                self.meters:add("damage", blow, now)
+                self.dealt:change(g.name, blow, now)
+                g.rest = g.rest - blow
+            end
+            if g.rest > 0 and now - g.t < M.LATE_BLOW then waiting[#waiting + 1] = g else self.dealt:forget(g.name) end
+        end
+    end
+    self.gone = waiting
 end
 
 -- Opponents are told apart by key (their address), so nothing from the game is held. A key that comes back with
@@ -191,7 +221,7 @@ local function track_mp(self, party, mp_spent, now)
 end
 
 -- r: { now, behaviour, native = hit events available, party = { { id, hp, max, mp, names } } in battle-slot order,
---      enemies = { { key, name, hp, max } } (Custom Training's anchor already left out), hits = { { damage, causer,
+--      enemies = { { key, name, chara, hp, max } } (Custom Training's anchor already left out), hits = { { damage, causer,
 --      target, heal } }, mp_spent = { [id] = amount } or nil (Custom Training's counts), battle_over }
 function M:tick(r)
     if self.strict == nil then self.strict = r.native == true end
@@ -199,8 +229,19 @@ function M:tick(r)
     self.last_now = now
     if self.settle then self.settle, self.settle_until = false, now + M.SETTLE end
     track_party(self, r.party or {}, r.behaviour, now)
+    local enemies, riding = self.riders:split(r.enemies or {})
+    -- A rider counted until now has just been seated: its own HP is gone, which is no damage.
+    for key in pairs(riding) do
+        local known = self.enemies[key]
+        if known then
+            self.enemies[key] = nil
+            self.dealt:forget(known.name)
+            for _, e in pairs(self.enemies) do self.dealt:track(e.name) end   -- another one of that name stays known
+        end
+    end
     take_hits(self, r.hits, now)
-    track_enemies(self, r.enemies or {}, now, r.battle_over)
+    late_blows(self, now)
+    track_enemies(self, enemies, now, r.battle_over)
     track_mp(self, r.party or {}, r.mp_spent, now)
 end
 
